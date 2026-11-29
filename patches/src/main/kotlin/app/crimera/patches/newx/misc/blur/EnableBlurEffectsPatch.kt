@@ -168,39 +168,35 @@ dependsOn(enableBlurResourcesPatch)
                     }
                 }
             }
-classDefByOrNull("Lcom/x/compose/core/u0;")?.let { u0ClassDef ->
-mutableClassDefBy(u0ClassDef).methods.firstOrNull {
-it.name == "a" &&
-it.parameterTypes == listOf("Landroidx/compose/runtime/Composer;") &&
-it.returnType == "Lcom/x/device/clustering/a;"
-}?.addInstructions(
-0,
-"""
-invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
-move-result v0
-if-eqz v0, :piko_u0_off
-sget-object v0, Lcom/x/device/clustering/a;->PROGRESSIVE_BLUR:Lcom/x/device/clustering/a;
-return-object v0
-:piko_u0_off
-sget-object v0, Lcom/x/device/clustering/a;->NONE:Lcom/x/device/clustering/a;
-return-object v0
-""".trimIndent(),
-)
-}
-classDefByOrNull("Lcom/x/compose/core/c0;")?.let { c0ClassDef ->
-mutableClassDefBy(c0ClassDef).methods.firstOrNull {
-it.name == "a" &&
-it.parameterTypes == listOf("Landroidx/compose/runtime/Composer;") &&
-it.returnType == "Z"
-}?.addInstructions(
-0,
-"""
-invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
-move-result v0
-return v0
-""".trimIndent(),
-)
-}
+
+        classDefForEach { cls ->
+if (cls.type.startsWith("Lcom/x/compose/core/")) {
+                cls.methods.forEach { method ->
+                    if (method.returnType == "Lcom/x/device/clustering/a;" &&
+                        method.parameters.size == 1 &&
+                        method.parameters[0].type == "Landroidx/compose/runtime/Composer;"
+                    ) {
+                        mutableClassDefBy(cls).methods.first {
+                            it.name == method.name &&
+                                it.returnType == method.returnType &&
+                                it.parameterTypes == method.parameterTypes
+                        }.addInstructions(
+                            0,
+                            """
+                            invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
+                            move-result v0
+                            if-eqz v0, :piko_u0_off
+                            sget-object v0, Lcom/x/device/clustering/a;->PROGRESSIVE_BLUR:Lcom/x/device/clustering/a;
+                            return-object v0
+                            :piko_u0_off
+                            sget-object v0, Lcom/x/device/clustering/a;->NONE:Lcom/x/device/clustering/a;
+                            return-object v0
+                            """.trimIndent(),
+                        )
+                    }
+                }
+        } 
+        }
         }
 finalize {
         classDefByOrNull(SETTINGS_REGISTRY)?.let { regDef ->
