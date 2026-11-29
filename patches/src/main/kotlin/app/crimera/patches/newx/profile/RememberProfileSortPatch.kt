@@ -156,19 +156,7 @@ val rememberProfileSortPatch = bytecodePatch(
             throw PatchException("RememberProfileSortPatch: could not find StateFlow factory before ${sortFlowFieldRef.name} ($nearby)")
         }
 
-        if (controllerMutable.staticFields.none { it.name == "pikoRememberProfileSortRegistered" }) {
-            controllerMutable.staticFields.add(
-                ImmutableField(
-                    controllerType,
-                    "pikoRememberProfileSortRegistered",
-                    "Z",
-                    AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-                    null,
-                    null,
-                    null,
-                ).toMutable(),
-            )
-        }
+
 
         fun addHelper(
             name: String,
@@ -196,37 +184,6 @@ val rememberProfileSortPatch = bytecodePatch(
             controllerMutable.methods.add(m)
         }
 
-        addHelper(
-            name = "pikoRegisterRememberProfileSortSettings",
-            isStatic = true,
-            params = emptyList(),
-            returnType = "V",
-            registerCount = 5,
-            smali = """
-                sget-boolean v0, $controllerType->pikoRememberProfileSortRegistered:Z
-                if-nez v0, :done
-                const/4 v0, 0x1
-                sput-boolean v0, $controllerType->pikoRememberProfileSortRegistered:Z
-                const-string v0, "newx.my_patches"
-                const-string v1, "piko_my_patches_category_title"
-                const-string v2, "piko_my_patches_category_summary"
-                const-string v3, "ic_vector_wrench"
-                const/16 v4, 0x32
-                invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches"
-                const-string v1, "newx.my_patches.remember_profile_sort"
-                const-string v2, "piko_my_patches_remember_profile_sort_title"
-                const-string v3, "piko_my_patches_remember_profile_sort_summary"
-                const/16 v4, 0x32
-                invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches.remember_profile_sort"
-                const/4 v1, 0x1
-                const/4 v2, 0x0
-                invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
-                :done
-                return-void
-            """.trimIndent(),
-        )
 
         addHelper(
             name = "pikoSaveProfileSort",
@@ -308,14 +265,61 @@ val rememberProfileSortPatch = bytecodePatch(
     }
 
     finalize {
-        val helperClassType = resolvedHelperClass ?: return@finalize
-        classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
-            mutableClassDefBy(builtInDef).methods
-                .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
-                ?.addInstructions(
-                    0,
-                    "invoke-static {}, $helperClassType->pikoRegisterRememberProfileSortSettings()V",
-                )
+      classDefByOrNull(SETTINGS_REGISTRY)?.let { registryDef ->
+         val registryMutable = mutableClassDefBy(registryDef)
+if (registryMutable.methods.none { it.name == "pikoRegisterRememberProfileSortSettings" }) {
+            val helperImpl = MutableMethodImplementation(5).apply {
+                addInstruction(BuilderInstruction10x(Opcode.RETURN_VOID))
+            }
+            registryMutable.methods.add(
+                ImmutableMethod(
+                    SETTINGS_REGISTRY,
+                    "pikoRegisterRememberProfileSortSettings",
+                    emptyList(),
+                    "V",
+                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+                    null,
+                    null,
+                    helperImpl,
+                ).toMutable().apply {
+                    addInstructions(
+                        0,
+                        """
+                            const-string v0, "newx.my_patches"
+                            const-string v1, "piko_my_patches_category_title"
+                            const-string v2, "piko_my_patches_category_summary"
+                            const-string v3, "ic_vector_wrench"
+                            const/16 v4, 0x32
+                            invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+                            const-string v0, "newx.my_patches"
+                            const-string v1, "newx.my_patches.remember_profile_sort"
+                            const-string v2, "piko_my_patches_remember_profile_sort_title"
+                            const-string v3, "piko_my_patches_remember_profile_sort_summary"
+                            const/16 v4, 0x32
+                            invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+                            const-string v0, "newx.my_patches.remember_profile_sort"
+                            const/4 v1, 0x1
+                            const/4 v2, 0x0
+                            invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
+                        """.trimIndent(),
+                    )
+                },
+            )
         }
+    }
+    classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
+        mutableClassDefBy(builtInDef).methods
+            .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
+            ?.let { registerMethod ->
+                val returnIdx = registerMethod.implementation?.instructions
+                    ?.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+                    ?.takeIf { it >= 0 } ?: 0
+                registerMethod.addInstructions(
+                    returnIdx,
+                    "invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterRememberProfileSortSettings()V",
+                )
+            }
+    }
+    
     }
 }
