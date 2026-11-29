@@ -66,16 +66,7 @@ val rememberProfileTabPatch = bytecodePatch(
     var resolvedHelperClass: String? = null
 
     execute {
-        var tabEnumDefFound : com.android.tools.smali.dexlib2.iface.ClassDef?= classDefByOrNull("Lcom/x/profile/l0;")
-            if (tabEnumDefFound == null) { 
-                classDefForEach { cls ->
-                    if (tabEnumDefFound == null) {
-                val names = cls.staticFields.filter { it.type == cls.type }.map { it.name }.toSet()
-                if ("All" in names && "Posts" in names && "Highlights" in names) { tabEnumDefFound = cls } }
-            }
-            }
-            val tabEnumDef = tabEnumDefFound ?: throw PatchException("RememberProfileTabPatch: could not find profile tab enum")
-        val tabEnum = tabEnumDef.type
+  
 
         var controllerDefFound: com.android.tools.smali.dexlib2.iface.ClassDef? = null; classDefForEach { cls -> if (controllerDefFound == null &&
             cls.methods.any { m ->
@@ -95,7 +86,8 @@ val rememberProfileTabPatch = bytecodePatch(
             ?: throw PatchException("RememberProfileTabPatch: could not find controller <init>")
         val initInsns = initMethod.implementation?.instructions?.toList()
             ?: throw PatchException("RememberProfileTabPatch: controller <init> has no implementation")
-
+        val tabEnum = initMethod.parameterTypes[1].toString()
+        
         var hookIdx = -1
         var tabReg = -1
         var thisReg = -1
