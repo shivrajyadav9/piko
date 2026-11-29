@@ -75,66 +75,6 @@ dependsOn(enableBlurResourcesPatch)
             val hazeClass = hazeModeFingerprint.classDef
             val hazeClassType = hazeClass.type
 
-            hazeClass.fields.add(
-                ImmutableField(
-                    hazeClassType,
-                    "pikoSettingsRegistered",
-                    "Z",
-                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-                    null,
-                    null,
-                    null,
-                ).toMutable(),
-            )
-
-            // 1. Idempotent helper that registers the "My Patches" category & "Enable blur effects" toggle in Piko Settings.
-            val registerHelper =
-                ImmutableMethod(
-                    hazeClassType,
-                    "pikoRegisterMyPatches",
-                    emptyList(),
-                    "V",
-                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-                    null,
-                    null,
-                    ImmutableMethodImplementation(
-                        6,
-                        listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
-                        null,
-                        null,
-                    ),
-                ).toMutable()
-
-            registerHelper.addInstructions(
-                0,
-                """
-                sget-boolean v0, $hazeClassType->pikoSettingsRegistered:Z
-                if-eqz v0, :piko_do_reg
-                return-void
-                :piko_do_reg
-                const/4 v0, 0x1
-                sput-boolean v0, $hazeClassType->pikoSettingsRegistered:Z
-                const-string v0, "newx.my_patches"
-const-string v1, "piko_my_patches_category_title"
-const-string v2, "piko_my_patches_category_summary"
-const-string v3, "ic_vector_wrench"
-                const/16 v4, 0x32
-                invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches"
-                const-string v1, "newx.my_patches.enable_blur"
-            const-string v2, "piko_my_patches_enable_blur_title"
-            const-string v3, "piko_my_patches_enable_blur_summary"
-                const/16 v4, 0xa
-                invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches.enable_blur"
-                const/4 v1, 0x1
-                const/4 v2, 0x0
-                invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
-                return-void
-                """.trimIndent(),
-            )
-            registerHelper.removeInstruction(registerHelper.implementation!!.instructions.size - 1)
-            hazeClass.methods.add(registerHelper)
 
             // 2. Helper that reads the toggle from Piko Settings (defaults to true).
             val isEnabledHelper =
@@ -263,13 +203,59 @@ return v0
 }
         }
 finalize {
-val hazeClassType = hazeModeFingerprint.classDef.type
-classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtIn ->
-val mutableBuiltIn = mutableClassDefBy(builtIn)
-mutableBuiltIn.methods.firstOrNull { it.name == "register" && it.parameterTypes.isEmpty() }?.addInstructions(
-0,
-"invoke-static {}, $hazeClassType->pikoRegisterMyPatches()V",
-)
-}
+        classDefByOrNull(SETTINGS_REGISTRY)?.let { regDef ->
+            val mutableReg = mutableClassDefBy(regDef)
+            if (mutableReg.methods.none { it.name == "pikoRegisterBlurSettings" }) {
+                val regMethod = ImmutableMethod(
+                    SETTINGS_REGISTRY,
+                    "pikoRegisterBlurSettings",
+                    emptyList(),
+                    "V",
+                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+                    null,
+                    null,
+                    ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null),
+                ).toMutable()
+                regMethod.addInstructions(
+                    0,
+                    """
+                        const-string v0, "newx.my_patches"
+                        const-string v1, "piko_my_patches_category_title"
+                        const-string v2, "piko_my_patches_category_summary"
+                        const-string v3, "ic_vector_wrench"
+                        const/16 v4, 0x32
+                        invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+                        const-string v0, "newx.my_patches"
+                        const-string v1, "newx.my_patches.enable_blur"
+                        const-string v2, "piko_my_patches_enable_blur_title"
+                        const-string v3, "piko_my_patches_enable_blur_summary"
+                        const/16 v4, 0xa
+                        invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+                        const-string v0, "newx.my_patches.enable_blur"
+                        const/4 v1, 0x1
+                        const/4 v2, 0x0
+                        invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
+                        return-void
+                    """.trimIndent(),
+                )
+                regMethod.removeInstruction(regMethod.implementation!!.instructions.size - 1)
+                mutableReg.methods.add(regMethod)
+            }
+        }
+        classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
+            val mutableBuiltIn = mutableClassDefBy(builtInDef)
+            val registerMethod = mutableBuiltIn.methods
+                .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
+            if (registerMethod != null) {
+                val insns = registerMethod.implementation!!.instructions
+                val lastReturnIndex = insns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+                if (lastReturnIndex >= 0) {
+                    registerMethod.addInstructions(
+                        lastReturnIndex,
+                        "invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterBlurSettings()V",
+                    )
+                }
+            }
+        }
 }
     }
