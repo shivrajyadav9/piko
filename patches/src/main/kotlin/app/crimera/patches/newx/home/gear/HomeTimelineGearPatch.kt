@@ -22,7 +22,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 import org.w3c.dom.Element
 
-private const val HOST_CLASS = "Lcom/x/home/v0;"
+private const val HOST_CLASS = "Lcom/x/home/w0;"
 private const val SETTINGS_REGISTRY = "Lapp/morphe/extension/crimera/settings/SettingsRegistry;"
 private const val BUILT_IN_SETTINGS = "Lapp/morphe/extension/newx/settings/BuiltInSettings;"
 
@@ -55,12 +55,12 @@ addStringIfMissing(
 }
 
 internal val homeTabbedStateConstructorFingerprint = Fingerprint(
-    definingClass = "Lcom/x/home/v0;",
+    definingClass = "Lcom/x/home/w0;",
     name = "<init>",
     returnType = "V",
     parameters = listOf(
-        "Lcom/x/home/o0;",
-        "Lcom/x/home/u0;",
+        "Lcom/x/home/p0;",
+        "Lcom/x/home/v0;",
         "Lcom/x/home/f;",
         "Z",
         "Z",
@@ -75,7 +75,7 @@ internal val homeNavClickLambdaFingerprint = Fingerprint(
 )
 
 internal val homeNavIconComposableFingerprint = Fingerprint(
-    definingClass = "Lcom/x/compose/core/v2;",
+    definingClass = "Lcom/x/compose/core/y2;",
     name = "invoke",
     returnType = "Ljava/lang/Object;",
     parameters = listOf(
@@ -159,7 +159,7 @@ addInstructions(
 invoke-static {}, $HOST_CLASS->pikoIsHomeGearEnabled()Z
 move-result v0
 if-eqz v0, :piko_keep
-sget-object v0, Lcom/x/icons/a;->Ca:Lcom/x/icons/b;
+sget-object v0, Lcom/x/icons/a;->Ja:Lcom/x/icons/b;
 return-object v0
 :piko_keep
 return-object p0
@@ -187,7 +187,7 @@ move-result v0
 if-eqz v0, :piko_keep
 sget-object v0, Landroidx/compose/ui/q;->a:Landroidx/compose/ui/q;
 const/high16 v1, 0x41c80000
-invoke-static {v0, v1}, Landroidx/compose/foundation/layout/q3;->m(Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
+invoke-static {v0, v1}, Landroidx/compose/foundation/layout/t3;->m(Landroidx/compose/ui/Modifier;F)Landroidx/compose/ui/Modifier;
 move-result-object v0
 return-object v0
 :piko_keep
@@ -225,8 +225,8 @@ hostClass.methods.add(filterGearMaskMethod)
 val filterNavClickMethod = ImmutableMethod(
 HOST_CLASS,
 "pikoFilterNavClick",
-listOf(ImmutableMethodParameter("Lcom/x/home/n0;", null, null)),
-"Lcom/x/home/n0;",
+listOf(ImmutableMethodParameter("Lcom/x/home/o0;", null, null)),
+"Lcom/x/home/o0;",
 AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
 null,
 null,
@@ -259,7 +259,7 @@ move-result-object p3
         val insns = iconMethod.implementation!!.instructions
         val e8Index = insns.indexOfFirst { insn ->
             insn.opcode == Opcode.SGET_OBJECT &&
-                (insn as ReferenceInstruction).reference.toString().contains("Lcom/x/icons/a;->E8:")
+                (insn as ReferenceInstruction).reference.toString().contains("Lcom/x/icons/a;->G8:")
         }
         if (e8Index == -1) error("Could not find E8 icon in v2.invoke")
         val iconReg = (iconMethod.getInstruction(e8Index) as OneRegisterInstruction).registerA
@@ -275,7 +275,7 @@ move-result-object v$iconReg
         val jCallIndex = insns.indexOfFirstIndexed(e8Index) { insn ->
             insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
                 ((insn as ReferenceInstruction).reference as MethodReference).let {
-                    it.definingClass == "Lcom/x/compose/core/j;" && it.name == "f"
+                    it.definingClass == "Lcom/x/compose/core/m;" && it.name == "e"
                 }
         }
         if (jCallIndex == -1) error("Could not find j.f() call in v2.invoke")
@@ -300,7 +300,7 @@ move-result v13
         clickMethod.addInstructions(
             xIndex + 1,
             """
-           invoke-static/range {v$clickReg .. v$clickReg}, $HOST_CLASS->pikoFilterNavClick(Lcom/x/home/n0;)Lcom/x/home/n0;
+           invoke-static/range {v$clickReg .. v$clickReg}, $HOST_CLASS->pikoFilterNavClick(Lcom/x/home/o0;)Lcom/x/home/o0;
 move-result-object v$clickReg
             """,
         )
