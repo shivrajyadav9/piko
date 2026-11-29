@@ -342,76 +342,60 @@ const/4 v2, 0x4
     }
 
     finalize {
-        classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
-            val mutableBuiltIn = mutableClassDefBy(builtInDef)
-            if (mutableBuiltIn.fields.none { it.name == "pikoDrawerPikoIconRegistered" }) {
-                mutableBuiltIn.staticFields.add(
-                    ImmutableField(
-                        BUILT_IN_SETTINGS,
-                        "pikoDrawerPikoIconRegistered",
-                        "Z",
-                        AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-                        null,
-                        null,
-                        null,
-                    ).toMutable(),
-                )
-            }
-            if (mutableBuiltIn.methods.none { it.name == "pikoRegisterDrawerPikoIconSettings" }) {
-                val registerSettingsMethod = MutableMethod(
-                    ImmutableMethod(
-                        BUILT_IN_SETTINGS,
-                        "pikoRegisterDrawerPikoIconSettings",
-                        emptyList(),
-                        "V",
-                        AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-                        null,
-                        null,
-                        ImmutableMethodImplementation(
-                            5,
-                            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
-                            null,
-                            null,
-                        ),
-                    ),
-                )
-                registerSettingsMethod.addInstructions(
-                    0,
-                    """
-                        sget-boolean v0, $BUILT_IN_SETTINGS->pikoDrawerPikoIconRegistered:Z
-                        if-eqz v0, :do_register
-                        return-void
-                        :do_register
-                        const/4 v0, 0x1
-                        sput-boolean v0, $BUILT_IN_SETTINGS->pikoDrawerPikoIconRegistered:Z
-                    const-string v0, "newx.my_patches"
-                    const-string v1, "piko_my_patches_category_title"
-                    const-string v2, "piko_my_patches_category_summary"
-                    const-string v3, "ic_vector_wrench"
-                    const/16 v4, 0x32
-                    invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                    const-string v0, "newx.my_patches"
-                    const-string v1, "newx.my_patches.drawer_piko_icon"
-                    const-string v2, "piko_my_patches_drawer_piko_icon_title"
-                    const-string v3, "piko_my_patches_drawer_piko_icon_summary"
-                    const/16 v4, 0x46
-                    invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                    const-string v0, "newx.my_patches.drawer_piko_icon"
-                    const/4 v1, 0x1
-                    const/4 v2, 0x1
-                    invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
-                    return-void
-                    """.trimIndent(),
-                )
-                registerSettingsMethod.removeInstruction(registerSettingsMethod.implementation!!.instructions.size - 1)
-                mutableBuiltIn.methods.add(registerSettingsMethod)
-            }
-            mutableBuiltIn.methods
-                .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
-                ?.addInstructions(
-                    0,
-                    "invoke-static {}, $BUILT_IN_SETTINGS->pikoRegisterDrawerPikoIconSettings()V",
-                )
-        }
-    }
+classDefByOrNull(SETTINGS_REGISTRY)?.let { regDef ->
+val mutableReg = mutableClassDefBy(regDef)
+if (mutableReg.methods.none { it.name == "pikoRegisterDrawerPikoIconSettings" }) {
+val regMethod = ImmutableMethod(
+SETTINGS_REGISTRY,
+"pikoRegisterDrawerPikoIconSettings",
+emptyList(),
+"V",
+AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+null,
+null,
+ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null),
+).toMutable()
+regMethod.addInstructions(
+0,
+"""
+const-string v0, "newx.my_patches"
+const-string v1, "piko_my_patches_category_title"
+const-string v2, "piko_my_patches_category_summary"
+const-string v3, "ic_vector_wrench"
+const/16 v4, 0x32
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches"
+const-string v1, "newx.my_patches.drawer_piko_icon"
+const-string v2, "piko_my_patches_drawer_piko_icon_title"
+const-string v3, "piko_my_patches_drawer_piko_icon_summary"
+const/16 v4, 0x46
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches.drawer_piko_icon"
+const/4 v1, 0x1
+const/4 v2, 0x1
+invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
+return-void
+""".trimIndent(),
+)
+regMethod.removeInstruction(regMethod.implementation!!.instructions.size - 1)
+mutableReg.methods.add(regMethod)
 }
+}
+classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
+val mutableBuiltIn = mutableClassDefBy(builtInDef)
+val registerMethod = mutableBuiltIn.methods
+.firstOrNull { it.name == "register" && it.parameters.isEmpty() }
+if (registerMethod != null) {
+val insns = registerMethod.implementation!!.instructions
+val lastReturnIndex = insns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+if (lastReturnIndex >= 0) {
+registerMethod.addInstructions(
+lastReturnIndex,
+"invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterDrawerPikoIconSettings()V",
+)
+}
+}
+}
+}
+}
+      
