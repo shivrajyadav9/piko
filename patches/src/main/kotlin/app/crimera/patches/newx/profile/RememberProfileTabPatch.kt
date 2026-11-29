@@ -2,6 +2,7 @@ package app.crimera.patches.newx.profile
 
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
@@ -21,6 +22,8 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 
 private const val SETTINGS_REGISTRY = "Lapp/morphe/extension/crimera/settings/SettingsRegistry;"
 private const val BUILT_IN_SETTINGS = "Lapp/morphe/extension/newx/settings/BuiltInSettings;"
@@ -144,20 +147,7 @@ val rememberProfileTabPatch = bytecodePatch(
                 } == true
         } ?: throw PatchException("RememberProfileTabPatch: could not find user tab selection method")
 
-        if (controllerMutable.staticFields.none { it.name == "pikoRememberProfileTabRegistered" }) {
-            controllerMutable.staticFields.add(
-                ImmutableField(
-                    controllerType,
-                    "pikoRememberProfileTabRegistered",
-                    "Z",
-                    AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-                    null,
-                    null,
-                    null,
-                ).toMutable(),
-            )
-        }
-
+       
         fun addHelper(
             name: String,
             isStatic: Boolean,
@@ -184,38 +174,7 @@ val rememberProfileTabPatch = bytecodePatch(
             controllerMutable.methods.add(m)
         }
 
-        addHelper(
-            name = "pikoRegisterRememberProfileTabSettings",
-            isStatic = true,
-            params = emptyList(),
-            returnType = "V",
-            registerCount = 5,
-            smali = """
-                sget-boolean v0, $controllerType->pikoRememberProfileTabRegistered:Z
-                if-nez v0, :done
-                const/4 v0, 0x1
-                sput-boolean v0, $controllerType->pikoRememberProfileTabRegistered:Z
-                const-string v0, "newx.my_patches"
-                const-string v1, "piko_my_patches_category_title"
-                const-string v2, "piko_my_patches_category_summary"
-                const-string v3, "ic_vector_wrench"
-                const/16 v4, 0x32
-                invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches"
-                const-string v1, "newx.my_patches.remember_profile_tab"
-                const-string v2, "piko_my_patches_remember_profile_tab_title"
-                const-string v3, "piko_my_patches_remember_profile_tab_summary"
-                const/16 v4, 0x28
-                invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                const-string v0, "newx.my_patches.remember_profile_tab"
-                const/4 v1, 0x1
-                const/4 v2, 0x0
-                invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
-                :done
-                return-void
-            """.trimIndent(),
-        )
-
+       
         addHelper(
             name = "pikoSaveProfileTab",
             isStatic = true,
@@ -334,14 +293,45 @@ val rememberProfileTabPatch = bytecodePatch(
     }
 
     finalize {
-        val helperClassType = resolvedHelperClass ?: return@finalize
-        classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
-            mutableClassDefBy(builtInDef).methods
-                .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
-                ?.addInstructions(
-                    0,
-                    "invoke-static {}, $helperClassType->pikoRegisterRememberProfileTabSettings()V",
-                )
-        }
+        val regDef = classDefByOrNull(SETTINGS_REGISTRY) ?: return@finalize
+        val mutableReg = mutableClassDefBy(regDef)
+        if (mutableReg.methods.none { it.name == "pikoRegisterRememberProfileTabSettings" }) {
+           val regMethod = ImmutableMethod(SETTINGS_REGISTRY, "pikoRegisterRememberProfileTabSettings", emptyList(), "V", AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null)).toMutable()
+           regMethod.addInstructions(0, """
+           const-string v0, "newx.my_patches"
+const-string v1, "piko_my_patches_category_title"
+const-string v2, "piko_my_patches_category_summary"
+const-string v3, "ic_vector_wrench"
+const/16 v4, 0x32
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches"
+const-string v1, "newx.my_patches.remember_profile_tab"
+const-string v2, "piko_my_patches_remember_profile_tab_title"
+const-string v3, "piko_my_patches_remember_profile_tab_summary"
+const/16 v4, 0x28
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches.remember_profile_tab"
+const/4 v1, 0x1
+const/4 v2, 0x0
+invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
+return-void
+""".trimIndent(),
+)
+regMethod.removeInstruction(regMethod.implementation!!.instructions.size - 1)
+mutableReg.methods.add(regMethod)
+}
+classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
+mutableClassDefBy(builtInDef).methods
+.firstOrNull { it.name == "register" && it.parameters.isEmpty() }
+?.apply {
+val retIdx = implementation!!.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+if (retIdx >= 0) {
+addInstructions(
+retIdx,
+"invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterRememberProfileTabSettings()V",
+)
+}
+}
+}
     }
 }
