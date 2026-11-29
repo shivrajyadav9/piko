@@ -54,13 +54,17 @@ private val drawerPikoSettingsIconResourcesPatch = resourcePatch {
 
 internal val drawerIconButtonFingerprint = Fingerprint(
     definingClass = "Lcom/x/main/drawer/a;",
-    name = "g",
+    name = "a",
     returnType = "V",
     parameters = listOf(
-        "I",
-        "Landroidx/compose/runtime/Composer;",
-        "Landroidx/compose/ui/Modifier;",
+       "Lkotlin/jvm/functions/Function0;",
         "Lkotlin/jvm/functions/Function0;",
+        "Landroidx/compose/ui/Modifier;",
+        "Lcom/x/main/api/j;",
+        "Lcom/x/main/api/landing/u0;",
+        "Landroidx/compose/runtime/Composer;",
+        "I",
+        "I",
     ),
 )
 
@@ -161,26 +165,26 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
                 if-nez v0, :piko_drawer_gear_enabled
                 return-void
                 :piko_drawer_gear_enabled
-                invoke-static {}, Lapp/morphe/extension/newx/settings/ComposeSettingsHook;->getSettingsClickHandler()Lkotlin/jvm/functions/Function0;
-                move-result-object v1
-                if-eqz v1, :piko_skip
                 new-instance v0, Lcom/x/compose/navbars/a;
-                const/4 v2, 0x4
-                const/4 v3, 0x0
-                invoke-direct {v0, v2, v3}, Lcom/x/compose/navbars/a;-><init>(BZ)V
+                const/4 v1, 0x0
+const/4 v2, 0x4
+                invoke-direct {v0, v1, v2}, Lcom/x/compose/navbars/a;-><init>(ZB)V
+                const/4 v1, 0x1
+                iput-boolean v1, v0, Lcom/x/compose/navbars/a;->pikoUsePikoIcon:Z
+                const v1, 0x6704e102
+                invoke-static {v1, v0, p0}, Landroidx/compose/runtime/internal/i;->e(ILkotlin/Function;Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/internal/h;
+                move-result-object v5
+                invoke-static {}, Lapp/morphe/extension/newx/settings/ComposeSettingsHook;->getSettingsClickHandler()Lkotlin/jvm/functions/Function0;
+                move-result-object v0
+                if-eqz v0, :piko_skip
+                const/4 v1, 0x0
                 const/4 v2, 0x1
-                iput-boolean v2, v0, Lcom/x/compose/navbars/a;->pikoUsePikoIcon:Z
-                const v2, -0x16a6685e
-                invoke-static {v2, v0, p0}, Landroidx/compose/runtime/internal/h;->e(ILkotlin/Function;Landroidx/compose/runtime/Composer;)Landroidx/compose/runtime/internal/g;
-                move-result-object v6
-                const/4 v2, 0x0
-                const/4 v3, 0x1
+                const/4 v3, 0x0
                 const/4 v4, 0x0
-                const/4 v5, 0x0
-                move-object v7, p0
-                const/high16 v8, 0x180000
-                const/16 v9, 0x3e
-                invoke-static/range {v1 .. v9}, Landroidx/compose/material3/b0;->h(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/material3/w5;Landroidx/compose/ui/graphics/i1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+                move-object v6, p0
+                const v7, 0x180006
+                const/16 v8, 0x3c
+                invoke-static/range {v0 .. v8}, Landroidx/compose/material3/b0;->h(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/material3/p5;Landroidx/compose/ui/graphics/h1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
                 :piko_skip
                 nop
             """,
@@ -199,7 +203,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
         method.addInstructions(
             b0Index + 1,
             """
-                invoke-static {v8}, Lcom/x/main/drawer/a;->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
+                invoke-static {v13}, Lcom/x/main/drawer/a;->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
             """,
         )
 
@@ -235,7 +239,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
                 invoke-direct {v1, v0}, Lcom/x/icons/b;-><init>(I)V
                 return-object v1
                 :piko_keep_ca
-               sget-object v0, Lcom/x/icons/a;->Ca:Lcom/x/icons/b;
+               sget-object v0, Lcom/x/icons/a;->Ja:Lcom/x/icons/b;
                return-object v0
             """,
         )
@@ -245,7 +249,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
         val navMethod = navbarIconLambdaFingerprint.method
         val caIndex = navMethod.implementation!!.instructions.indexOfFirst { insn ->
             insn.opcode == Opcode.SGET_OBJECT &&
-                (insn as ReferenceInstruction).reference.toString().contains("Lcom/x/icons/a;->Ca:")
+                (insn as ReferenceInstruction).reference.toString().contains("Lcom/x/icons/a;->Ja:")
         }
         if (caIndex != -1) {
             val iconReg = (navMethod.getInstruction(caIndex) as OneRegisterInstruction).registerA
