@@ -15,6 +15,8 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import org.w3c.dom.Element
 
@@ -317,73 +319,57 @@ val drawerDimThemePatch = bytecodePatch(
                 setter.removeInstruction(setter.implementation!!.instructions.size - 1)
                 mutableReg.methods.add(setter)
             }
-        }
-        classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
-                 val mutableBuiltIn = mutableClassDefBy(builtInDef)
-                if (mutableBuiltIn.fields.none { it.name == "pikoDrawerDimRegistered" }) {
-                    mutableBuiltIn.staticFields.add(
-                        ImmutableField(
-                            BUILT_IN_SETTINGS,
-                            "pikoDrawerDimRegistered",
-                            "Z",
-                            AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-                            null,
-                            null,
-                            null,
-                        ).toMutable(),
-                    )
-                }
-            if (mutableBuiltIn.methods.none { it.name == "pikoRegisterDrawerDimSettings" }) {
-                val impl = MutableMethodImplementation(5)
-                impl.addInstruction(BuilderInstruction10x(Opcode.RETURN_VOID))
-                val helper = ImmutableMethod(
-                    BUILT_IN_SETTINGS,
-                    "pikoRegisterDrawerDimSettings",
-                    emptyList(),
-                    "V",
-                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-                    null,
-                    null,
-                    impl,
-                ).toMutable()
-                helper.addInstructions(
-                    0,
-                    """
-                        sget-boolean v0, $BUILT_IN_SETTINGS->pikoDrawerDimRegistered:Z
-                        if-eqz v0, :do_register
-                        return-void
-                        :do_register
-                        const/4 v0, 0x1
-                        sput-boolean v0, $BUILT_IN_SETTINGS->pikoDrawerDimRegistered:Z
-                        
-                    const-string v0, "newx.my_patches"
-                    const-string v1, "piko_my_patches_category_title"
-                    const-string v2, "piko_my_patches_category_summary"
-                    const-string v3, "ic_vector_wrench"
-                    const/16 v4, 0x32
-                    invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                    const-string v0, "newx.my_patches"
-                    const-string v1, "newx.my_patches.drawer_dim_theme"
-                    const-string v2, "piko_my_patches_drawer_dim_theme_title"
-                    const-string v3, "piko_my_patches_drawer_dim_theme_summary"
-                    const/16 v4, 0x3c
-                    invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
-                    const-string v0, "newx.my_patches.drawer_dim_theme"
-                    const/4 v1, 0x1
-                    const/4 v2, 0x0
-                    invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
-                    return-void
-                    """.trimIndent(),
-                )
-                helper.removeInstruction(helper.implementation!!.instructions.size - 1)
-                mutableBuiltIn.methods.add(helper)
-            }
-            mutableBuiltIn.methods
-                .firstOrNull { it.name == "register" && it.parameters.isEmpty() }
-                ?.addInstructions(
-                    0,
-                    "invoke-static {}, $BUILT_IN_SETTINGS->pikoRegisterDrawerDimSettings()V",
-                )
-        }
-    }
+if (mutableReg.methods.none { it.name == "pikoRegisterDrawerDimSettings" }) {  
+val regMethod = ImmutableMethod(
+SETTINGS_REGISTRY,
+"pikoRegisterDrawerDimSettings",
+emptyList(),
+"V",
+AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+null,
+null,
+ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null),
+).toMutable()    
+regMethod.addInstructions(
+0,
+"""
+const-string v0, "newx.my_patches"
+const-string v1, "piko_my_patches_category_title"
+const-string v2, "piko_my_patches_category_summary"
+const-string v3, "ic_vector_wrench"
+const/16 v4, 0x32
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches"
+const-string v1, "newx.my_patches.drawer_dim_theme"
+const-string v2, "piko_my_patches_drawer_dim_theme_title"
+const-string v3, "piko_my_patches_drawer_dim_theme_summary"
+const/16 v4, 0x3c
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+const-string v0, "newx.my_patches.drawer_dim_theme"
+const/4 v1, 0x1
+const/4 v2, 0x0
+invoke-static {v0, v1, v2}, $SETTINGS_REGISTRY->configureToggle(Ljava/lang/String;ZZ)V
+return-void
+""".trimIndent(),
+)
+regMethod.removeInstruction(regMethod.implementation!!.instructions.size - 1)
+mutableReg.methods.add(regMethod)
+}
+}
+classDefByOrNull(BUILT_IN_SETTINGS)?.let { builtInDef ->
+val mutableBuiltIn = mutableClassDefBy(builtInDef)
+val registerMethod = mutableBuiltIn.methods
+.firstOrNull { it.name == "register" && it.parameters.isEmpty() }
+if (registerMethod != null) {
+val insns = registerMethod.implementation!!.instructions
+val lastReturnIndex = insns.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+if (lastReturnIndex >= 0) {
+registerMethod.addInstructions(
+lastReturnIndex,
+"invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterDrawerDimSettings()V",
+)
+}
+}
+}
+}
 }
