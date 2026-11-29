@@ -307,50 +307,33 @@ move-result-object v$clickReg
     }
 
     finalize {
-        val builtInDef = classDefByOrNull(BUILT_IN_SETTINGS) ?: return@finalize
-val mutableBuiltIn = mutableClassDefBy(builtInDef)
-mutableBuiltIn.staticFields.add(
-ImmutableField(
-BUILT_IN_SETTINGS,
-"pikoHomeGearRegistered",
-"Z",
-AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-null,
-null,
-null,
-).toMutable(),
-)
-val registerSettingsMethod = ImmutableMethod(
-BUILT_IN_SETTINGS,
+        val regDef = classDefByOrNull(SETTINGS_REGISTRY) ?: return@finalize
+        val mutableReg = mutableClassDefBy(regDef)
+        val registerSettingsMethod = ImmutableMethod(
+            SETTINGS_REGISTRY,
 "pikoRegisterHomeGearSettings",
 emptyList(),
 "V",
 AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
 null,
 null,
-ImmutableMethodImplementation(5, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null),
+ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), null, null),
 ).toMutable().apply {
 addInstructions(
 0,
 """
-sget-boolean v0, $BUILT_IN_SETTINGS->pikoHomeGearRegistered:Z
-if-eqz v0, :not_registered
-return-void
-:not_registered
-const/4 v0, 0x1
-sput-boolean v0, $BUILT_IN_SETTINGS->pikoHomeGearRegistered:Z
-const-string v0, "newx.my_patches"
+                const-string v0, "newx.my_patches"
 const-string v1, "piko_my_patches_category_title"
 const-string v2, "piko_my_patches_category_summary"
 const-string v3, "ic_vector_wrench"
 const/16 v4, 0x32
-invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerCategory(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
 const-string v0, "newx.my_patches"
 const-string v1, "newx.my_patches.home_timeline_gear"
 const-string v2, "piko_my_patches_home_timeline_gear_title"
 const-string v3, "piko_my_patches_home_timeline_gear_summary"
 const/16 v4, 0x50
-invoke-static {v0, v1, v2, v3, v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+invoke-static/range {v0 .. v4}, $SETTINGS_REGISTRY->registerToggle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
 const-string v0, "newx.my_patches.home_timeline_gear"
 const/4 v1, 0x1
 const/4 v2, 0x1
@@ -360,14 +343,17 @@ return-void
 )
 removeInstruction(implementation!!.instructions.size - 1)
 }
-mutableBuiltIn.methods.add(registerSettingsMethod)
-val registerAll = mutableBuiltIn.methods.first { it.name == "register" }
-registerAll.addInstructions(
-0,
-"""
-invoke-static {}, $BUILT_IN_SETTINGS->pikoRegisterHomeGearSettings()V
-""".trimIndent(),
-)
+mutableReg.methods.add(registerSettingsMethod)
+        val builtInDef = classDefByOrNull(BUILT_IN_SETTINGS) ?: return@finalize
+        val mutableBuiltIn = mutableClassDefBy(builtInDef)
+        val registerAll = mutableBuiltIn.methods.first { it.name == "register" }
+        val retIdx = registerAll.implementation!!.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        registerAll.addInstructions(
+            retIdx,
+            """
+            invoke-static {}, $SETTINGS_REGISTRY->pikoRegisterHomeGearSettings()V
+            """.trimIndent(),
+        )
     }
 }
 
