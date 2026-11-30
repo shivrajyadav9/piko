@@ -64,11 +64,11 @@ val homeTimelineGearPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_NEW_X)
 
     execute {
-        fun hasStringInToString(cls: ClassDef, needle: String): Boolean =
+        fun hasStringInToString(cls: ClassDef, needle: String, exact: Boolean = false): Boolean =
             cls.methods.any { m ->
                 m.name == "toString" && m.implementation?.instructions?.any { insn ->
                     insn.opcode == Opcode.CONST_STRING &&
-                        ((insn as ReferenceInstruction).reference as? StringReference)?.string?.contains(needle) == true
+                        ((insn as ReferenceInstruction).reference as? StringReference)?.string?.let { str -> if (exact) str == needle else str.contains(needle) } == true
                 } == true
             }
 
@@ -95,7 +95,7 @@ val homeTimelineGearPatch = bytecodePatch(
             if (followClassDef == null &&
                 cls.type.startsWith("Lcom/x/home/") &&
                 navStateType in cls.interfaces &&
-                hasStringInToString(cls, "Follow")
+                hasStringInToString(cls, "Follow", exact = true)
             ) {
                 followClassDef = cls
             }
@@ -107,7 +107,7 @@ val homeTimelineGearPatch = bytecodePatch(
         // 3. Dynamically locate OnHomeNavButtonClicked & OnAddTabButtonClicked singletons
         var onHomeNavDef: ClassDef? = null
         classDefForEach { cls ->
-            if (onHomeNavDef == null && cls.type.startsWith("Lcom/x/home/") && hasStringInToString(cls, "OnHomeNavButtonClicked")) {
+            if (onHomeNavDef == null && cls.type.startsWith("Lcom/x/home/") && hasStringInToString(cls, "OnHomeNavButtonClicked", exact = true)) {
                 onHomeNavDef = cls
             }
         }
@@ -121,7 +121,7 @@ val homeTimelineGearPatch = bytecodePatch(
             if (onAddTabDef == null &&
                 cls.type.startsWith("Lcom/x/home/") &&
                 homeEventType in cls.interfaces &&
-                hasStringInToString(cls, "OnAddTabButtonClicked")
+                hasStringInToString(cls, "OnAddTabButtonClicked", exact = true)
             ) {
                 onAddTabDef = cls
             }
@@ -141,18 +141,15 @@ val homeTimelineGearPatch = bytecodePatch(
                     if (insn.opcode == Opcode.SGET_OBJECT) {
                         val fRef = (insn as ReferenceInstruction).reference as? FieldReference ?: continue
                         if (fRef.type == "Lcom/x/icons/b;" && fRef.definingClass.startsWith("Lcom/x/icons/")) {
-                            var sawDraw = false
-                            for (j in i + 1 until minOf(invInsns.size, i + 15)) {
+                            // require IF_EQZ right after icon draw
+                            for (j in i + 1 until minOf(invInsns.size - 1, i + 12)) {
                                 val next = invInsns[j]
                                 if (next.opcode == Opcode.INVOKE_STATIC_RANGE) {
                                     val mRef = (next as ReferenceInstruction).reference as? MethodReference
                                     if (mRef != null && mRef.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;") {
-                                        sawDraw = true
+                                        if (invInsns[j + 1].opcode == Opcode.IF_EQZ) { gearIconRef = fRef }; break
                                     }
-                                } else if (sawDraw && next.opcode == Opcode.IF_EQZ) {
-                                    gearIconRef = fRef
-                                    break
-                                }
+                                } 
                             }
                         }
                     }
@@ -223,14 +220,14 @@ val homeTimelineGearPatch = bytecodePatch(
                     insn.opcode == Opcode.SGET_OBJECT &&
                         (insn as ReferenceInstruction).reference.toString().contains("RESUMED")
                 }
-                val hasIconDraw = invInsns.any { insn ->
+                val iconDrawCount = invInsns.count { insn ->
                     insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
                         ((insn as ReferenceInstruction).reference as? MethodReference)?.let { ref ->
                             ref.definingClass.startsWith("Lcom/x/compose/core/") &&
                                 ref.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;"
                         } == true
                 }
-                if (hasResumed && hasIconDraw) {
+                if (hasResumed && iconDrawCount >= 5) {
                     iconClassDef = cls
                 }
             }
