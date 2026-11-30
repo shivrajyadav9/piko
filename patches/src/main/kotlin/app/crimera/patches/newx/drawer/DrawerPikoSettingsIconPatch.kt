@@ -14,6 +14,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
@@ -177,10 +178,11 @@ const/4 v2, 0x4
         }
         if (b0Index == -1) error("Could not find Material3 IconButton (b0.h) in drawer/a->g")
 
-        method.addInstructions(
+        val composerReg = (method.getInstruction(b0Index) as RegisterRangeInstruction).startRegister + 6
+                method.addInstructions(
             b0Index + 1,
             """
-                invoke-static {v6}, ${drawerClass.type}->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
+                invoke-static/range {v$composerReg .. v$composerReg}, ${drawerClass.type}->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
             """,
         )
 
@@ -262,7 +264,13 @@ const/4 v2, 0x4
         rowGuardMethod.addInstructions(
             0,
             """
-                invoke-static {}, Lapp/morphe/extension/newx/settings/ComposeSettingsHook;->getSettingsTitle()Ljava/lang/String;
+               invoke-static {}, ${drawerClass.type}->pikoIsDrawerPikoIconEnabled()Z
+                move-result v0
+                if-nez v0, :piko_row_enabled
+                const/4 v0, 0x0
+                return v0
+                :piko_row_enabled
+                 invoke-static {}, Lapp/morphe/extension/newx/settings/ComposeSettingsHook;->getSettingsTitle()Ljava/lang/String;
                 move-result-object v0
                 invoke-static {p0, v0}, Lkotlin/jvm/internal/Intrinsics;->areEqual(Ljava/lang/Object;Ljava/lang/Object;)Z
                 move-result v0
@@ -271,35 +279,52 @@ const/4 v2, 0x4
         )
         rowGuardMethod.removeInstruction(rowGuardMethod.implementation!!.instructions.size - 1)
         drawerClass.methods.add(rowGuardMethod)
+        fun findStringParamReg(m: MutableMethod): Int? {
+            var reg = if (AccessFlags.STATIC.isSet(m.accessFlags)) 0 else 1
+            for (param in m.parameters) {
+                if (param.type == "Ljava/lang/String;") return reg
+                reg += if (param.type == "J" || param.type == "D") 2 else 1
+            }
+            return null
+        }
 
        val mClass = classDefByOrNull("Lcom/x/main/drawer/m;")?.let { mutableClassDefBy(it) }
 val oMethod = mClass?.methods?.firstOrNull { it.name == "o" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
-        oMethod?.addInstructions(
-            0,
-            """
-                move-object/from16 v0, p0
-                invoke-static {v0}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
-                move-result v0
-                if-eqz v0, :piko_show_row
-                return-void
-                :piko_show_row
-                nop
-            """,
-        )
+         if (oMethod != null) {
+            val oStrReg = findStringParamReg(oMethod)
+            if (oStrReg != null) {
+                oMethod.addInstructions(
+                    0,
+                    """
+                        invoke-static/range {p$oStrReg .. p$oStrReg}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
+                        move-result v0
+                        if-eqz v0, :piko_show_row
+                        return-void
+                        :piko_show_row
+                        nop
+                    """,
+                )
+            }
+         }       
         val dMethod = drawerClass.methods.firstOrNull { it.name == "d" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
-        dMethod?.addInstructions(
-            0,
-            """
-                invoke-static/range {p2 .. p2}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
-                move-result v0
-                if-eqz v0, :piko_show_row
-                return-void
-                :piko_show_row
-                nop
-            """,
-        )
-
-        val enabledMethod = MutableMethod(
+        
+         if (dMethod != null) {
+            val dStrReg = findStringParamReg(dMethod)
+            if (dStrReg != null) {
+                dMethod.addInstructions(
+                    0,
+                    """
+                        invoke-static/range {p$dStrReg .. p$dStrReg}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
+                        move-result v0
+                        if-eqz v0, :piko_show_row
+                        return-void
+                        :piko_show_row
+                        nop
+                    """,
+                )
+            }
+         }
+       val enabledMethod = MutableMethod(
             ImmutableMethod(
                 "${drawerClass.type}",
                 "pikoIsDrawerPikoIconEnabled",
