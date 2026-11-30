@@ -11,6 +11,7 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
@@ -180,9 +181,9 @@ val drawerDimThemePatch = bytecodePatch(
 
         addStaticHelper(
             name = "pikoRenderDimRow",
-            params = listOf(DARK_MODE_ENUM, "Lkotlin/jvm/functions/Function1;", "Landroidx/compose/runtime/Composer;"),
+            params = listOf(DARK_MODE_ENUM, "Lkotlin/jvm/functions/Function1;", "Landroidx/compose/ui/Modifier;", "Landroidx/compose/runtime/Composer;"),
             returnType = "V",
-            registerCount = 13,
+            registerCount = 14,
             smali = """
                 invoke-static {}, $THEME_UI_CLASS->pikoIsDrawerDimEnabled()Z
                 move-result v0
@@ -205,7 +206,7 @@ val drawerDimThemePatch = bytecodePatch(
                 new-instance v6, $CLICK_LAMBDA_CLASS
                 const/16 v7, 0x63
                 invoke-direct {v6, p1, v7}, $CLICK_LAMBDA_CLASS-><init>(Lkotlin/jvm/functions/Function1;B)V
-                move-object/from16 v7, p2
+                move-object/from16 v7, p3
                 const/4 v8, 0x0
                 const/16 v9, 0x2e
                 invoke-static/range {v0 .. v9}, $RADIO_ROW_CLASS->l(Ljava/lang/String;Landroidx/compose/ui/Modifier;Ljava/lang/String;Landroidx/compose/runtime/internal/h;ZZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
@@ -227,16 +228,19 @@ val drawerDimThemePatch = bytecodePatch(
                 // Insert Dim row right after the 3rd radio row ("Use device settings")
                 sheetMethod.addInstructions(
                     radioCallIndices[2] + 1,
-                    "invoke-static {p0, p1, p3}, $THEME_UI_CLASS->pikoRenderDimRow(${DARK_MODE_ENUM}Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;)V",
+                    "invoke-static/range {p0 .. p3}, $THEME_UI_CLASS->pikoRenderDimRow(${DARK_MODE_ENUM}Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;)V",
                 )
                 // Adjust "On" row (2nd radio row) selected state so it is unchecked when Dim is active
+val selectedReg = (insns[radioCallIndices[1]] as? RegisterRangeInstruction)?.startRegister?.plus(4)
+if (selectedReg != null) {
                 sheetMethod.addInstructions(
                     radioCallIndices[1],
                     """
-                        invoke-static {v7}, $THEME_UI_CLASS->pikoIsLightsOutSelected(Z)Z
-                        move-result v7
+                        invoke-static/range {v$selectedReg .. v$selectedReg}, $THEME_UI_CLASS->pikoIsLightsOutSelected(Z)Z
+                        move-result v$selectedReg
                     """.trimIndent(),
                 )
+}
             }
         }
 
@@ -281,6 +285,7 @@ val drawerDimThemePatch = bytecodePatch(
                     sget-object v0, Lkotlin/Unit;->a:Lkotlin/Unit;
                     return-object v0
                     :piko_orig
+                    nop
                 """.trimIndent(),
             )
         }
