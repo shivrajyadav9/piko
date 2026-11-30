@@ -91,29 +91,9 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
         val drawerClass = drawerIconButtonFingerprint.classDef
         val method = drawerIconButtonFingerprint.method
 
-        // 0. Increase left/right padding on the drawer bottom Row from 4.dp to 16.dp
-        val paddingIndex = method.implementation!!.instructions.indexOfFirst { insn ->
-            insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
-                ((insn as ReferenceInstruction).reference as? MethodReference)?.let {
-                    it.definingClass == "Landroidx/compose/foundation/layout/c;" && it.name == "K"
-                } == true
-        }
-        if (paddingIndex != -1) {
-            method.addInstructions(
-                paddingIndex,
-                """
-                    const/high16 v13, 0x41800000
-                    const/high16 v15, 0x41800000
-                """,
-            )
-        }
-
         // 1. In drawer/a->g, replace Arrangement.Start (n->a) with Arrangement.SpaceBetween (n->g)
-        val arrangementIndex = method.implementation!!.instructions.indexOfFirst { insn ->
-            insn.opcode == Opcode.SGET_OBJECT &&
-                (insn as ReferenceInstruction).reference.toString()
-                    .contains("Landroidx/compose/foundation/layout/n;->a:")
-        }
+       val initialB0Index = method.implementation!!.instructions.indexOfFirst { insn -> insn.opcode == Opcode.INVOKE_STATIC_RANGE && ((insn as ReferenceInstruction).reference as? MethodReference)?.let { it.definingClass == "Landroidx/compose/material3/b0;" && it.name == "h" } == true }
+       val arrangementIndex = if (initialB0Index != -1) method.implementation!!.instructions.take(initialB0Index).indexOfLast { insn -> insn.opcode == Opcode.SGET_OBJECT && (insn as ReferenceInstruction).reference.toString().contains("Landroidx/compose/foundation/layout/n;->a:") } else -1
         if (arrangementIndex != -1) {
             val arrReg = (method.getInstruction(arrangementIndex) as OneRegisterInstruction).registerA
             method.addInstructions(
@@ -296,7 +276,7 @@ const/4 v2, 0x4
         rowGuardMethod.removeInstruction(rowGuardMethod.implementation!!.instructions.size - 1)
         drawerClass.methods.add(rowGuardMethod)
 
-        val uMethod = drawerClass.methods.firstOrNull { it.name == "u" }
+        val uMethod = drawerClass.methods.firstOrNull { it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
         uMethod?.addInstructions(
             0,
             """
