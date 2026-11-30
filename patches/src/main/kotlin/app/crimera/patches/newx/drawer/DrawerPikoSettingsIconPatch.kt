@@ -188,25 +188,20 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
                 val fRef = (insn as ReferenceInstruction).reference as? FieldReference ?: continue
                 if (fRef.type == "Lcom/x/icons/b;" && fRef.definingClass.startsWith("Lcom/x/icons/")) {
                     // Gear icon case draws the icon via invoke-static/range and immediately checks `if-eqz` for the badge dot
-                    var sawIconDraw = false
-                    var sawBadgeCheck = false
-                    for (j in i + 1 until minOf(navInsns.size, i + 15)) {
-                        val next = navInsns[j]
-                        if (next.opcode == Opcode.INVOKE_STATIC_RANGE) {
-                            val mRef = (next as ReferenceInstruction).reference as? MethodReference
-                            if (mRef != null && mRef.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;") {
-                                sawIconDraw = true
-                            }
-                        } else if (sawIconDraw && next.opcode == Opcode.IF_EQZ) {
-                            sawBadgeCheck = true
-                            break
-                        }
-                    }
-                    if (sawIconDraw && sawBadgeCheck) {
-                        gearSgetIndex = i
-                        gearIconFieldRef = fRef
-                        break
-                    }
+                           for (j in i + 1 until minOf(navInsns.size - 1, i + 12)) {
+                               val next = navInsns[j]
+                               if (next.opcode == Opcode.INVOKE_STATIC_RANGE) {
+                                   val mRef = (next as ReferenceInstruction).reference as? MethodReference
+                                   if (mRef != null && mRef.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;") {
+                                       if (navInsns[j + 1].opcode == Opcode.IF_EQZ) {
+                                           gearSgetIndex = i
+                                           gearIconFieldRef = fRef
+                                       }
+                                       break
+                                   }
+                               }
+                           }
+                           if (gearIconFieldRef != null) break
                 }
             }
         }
@@ -437,7 +432,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
                                 padIdx,
                                 """
                                     const/high16 v$startPadReg, 0x41800000
-                                    const/high16 v$endPadReg, 0x41800000
+                                    const/high16 v$endPadReg, 0x41c00000
                                 """,
                             )
                         })
