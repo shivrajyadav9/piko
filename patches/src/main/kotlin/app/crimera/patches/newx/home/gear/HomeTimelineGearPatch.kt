@@ -142,6 +142,11 @@ val homeTimelineGearPatch = bytecodePatch(
                         val fRef = (insn as ReferenceInstruction).reference as? FieldReference ?: continue
                         if (fRef.type == "Lcom/x/icons/b;" && fRef.definingClass.startsWith("Lcom/x/icons/")) {
                             // require IF_EQZ right after icon draw
+                        val hasRotate90 = (maxOf(0, i - 25) until i).any { k ->
+                            val prev = invInsns[k]
+                            prev is NarrowLiteralInstruction && prev.narrowLiteral == 0x42b40000
+                        }
+                        if (hasRotate90) continue
                             for (j in i + 1 until minOf(invInsns.size - 1, i + 12)) {
                                 val next = invInsns[j]
                                 if (next.opcode == Opcode.INVOKE_STATIC_RANGE) {
@@ -187,11 +192,7 @@ val homeTimelineGearPatch = bytecodePatch(
                             (insn.opcode == Opcode.INVOKE_DIRECT || insn.opcode == Opcode.INVOKE_DIRECT_RANGE) &&
                                 ((insn as ReferenceInstruction).reference as? MethodReference)?.let { ref ->
                                     ref.name == "<init>" &&
-                                        ref.parameterTypes.size >= 5 &&
-                                        ref.parameterTypes[0].toString() == "F" &&
-                                        ref.parameterTypes[1].toString() == "F" &&
-                                        ref.parameterTypes[2].toString() == "F" &&
-                                        ref.parameterTypes[3].toString() == "F"
+                                ref.parameterTypes.map { it.toString() } == listOf("F", "F", "F", "F", "Z")
                                 } == true
                         }
                         val hasNaN = mInsns.any { insn ->
