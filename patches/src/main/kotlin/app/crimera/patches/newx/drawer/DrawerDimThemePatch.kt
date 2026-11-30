@@ -215,7 +215,7 @@ val drawerDimThemePatch = bytecodePatch(
 
         // Hook method e(...) in com/x/android/theme/impl/ui/a
         val sheetMethod = mutableThemeUi.methods.firstOrNull {
-            it.name == "c" && it.parameters.size == 9 && it.parameters[0].type == DARK_MODE_ENUM
+            it.name == "e" && it.parameters.size == 5 && it.parameters[0].type == DARK_MODE_ENUM
         }
         if (sheetMethod != null) {
             val insns = sheetMethod.implementation!!.instructions
@@ -227,7 +227,7 @@ val drawerDimThemePatch = bytecodePatch(
                 // Insert Dim row right after the 3rd radio row ("Use device settings")
                 sheetMethod.addInstructions(
                     radioCallIndices[2] + 1,
-                    "invoke-static {p0, p1, p7}, $THEME_UI_CLASS->pikoRenderDimRow(${DARK_MODE_ENUM}Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;)V",
+                    "invoke-static {p0, p1, p3}, $THEME_UI_CLASS->pikoRenderDimRow(${DARK_MODE_ENUM}Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;)V",
                 )
                 // Adjust "On" row (2nd radio row) selected state so it is unchecked when Dim is active
                 sheetMethod.addInstructions(
