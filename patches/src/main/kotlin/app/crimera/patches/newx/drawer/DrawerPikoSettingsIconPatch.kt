@@ -13,6 +13,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMuta
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -187,6 +188,11 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
             if (insn.opcode == Opcode.SGET_OBJECT) {
                 val fRef = (insn as ReferenceInstruction).reference as? FieldReference ?: continue
                 if (fRef.type == "Lcom/x/icons/b;" && fRef.definingClass.startsWith("Lcom/x/icons/")) {
+                    val hasRotate90 = (maxOf(0, i - 25) until i).any { k ->
+                        val prev = navInsns[k]
+                        prev is NarrowLiteralInstruction && prev.narrowLiteral == 0x42b40000
+                    }
+                    if (hasRotate90) continue
                     // Gear icon case draws the icon via invoke-static/range and immediately checks `if-eqz` for the badge dot
                            for (j in i + 1 until minOf(navInsns.size - 1, i + 12)) {
                                val next = navInsns[j]
