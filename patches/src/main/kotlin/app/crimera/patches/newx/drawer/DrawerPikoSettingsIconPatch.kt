@@ -272,7 +272,7 @@ const/4 v2, 0x4
         rowGuardMethod.removeInstruction(rowGuardMethod.implementation!!.instructions.size - 1)
         drawerClass.methods.add(rowGuardMethod)
 
-       val mClass = classes.firstOrNull { it.type == "Lcom/x/main/drawer/m;" }
+       val mClass = classDefByOrNull("Lcom/x/main/drawer/m;")?.let { mutableClassDefBy(it) }
 val oMethod = mClass?.methods?.firstOrNull { it.name == "o" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
         oMethod?.addInstructions(
             0,
