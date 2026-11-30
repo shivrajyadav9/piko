@@ -54,18 +54,14 @@ private val drawerPikoSettingsIconResourcesPatch = resourcePatch {
 }
 
 internal val drawerIconButtonFingerprint = Fingerprint(
-    definingClass = "Lcom/x/main/drawer/a;",
+    definingClass = "Lcom/x/main/drawer/a0;",
     name = "a",
     returnType = "V",
     parameters = listOf(
-       "Lkotlin/jvm/functions/Function0;",
-        "Lkotlin/jvm/functions/Function0;",
-        "Landroidx/compose/ui/Modifier;",
-        "Lcom/x/main/api/j;",
-        "Lcom/x/main/api/landing/u0;",
+        "I",
         "Landroidx/compose/runtime/Composer;",
-        "I",
-        "I",
+        "Landroidx/compose/ui/Modifier;",
+        "Lkotlin/jvm/functions/Function0;",
     ),
 )
 
@@ -141,7 +137,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
         helperMethod.addInstructions(
             0,
             """
-                invoke-static {}, Lcom/x/main/drawer/a;->pikoIsDrawerPikoIconEnabled()Z
+                invoke-static {}, ${drawerClass.type}->pikoIsDrawerPikoIconEnabled()Z
                 move-result v0
                 if-nez v0, :piko_drawer_gear_enabled
                 return-void
@@ -184,7 +180,7 @@ const/4 v2, 0x4
         method.addInstructions(
             b0Index + 1,
             """
-                invoke-static {v13}, Lcom/x/main/drawer/a;->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
+                invoke-static {v6}, ${drawerClass.type}->pikoDrawerGear(Landroidx/compose/runtime/Composer;)V
             """,
         )
 
@@ -237,7 +233,7 @@ const/4 v2, 0x4
             navMethod.addInstructions(
                 caIndex + 1,
                 """
-                    invoke-static/range {p0 .. p0}, Lcom/x/main/drawer/a;->pikoGetDrawerIcon(Lcom/x/compose/navbars/a;)Lcom/x/icons/b;
+                    invoke-static/range {p0 .. p0}, ${drawerClass.type}->pikoGetDrawerIcon(Lcom/x/compose/navbars/a;)Lcom/x/icons/b;
                     move-result-object v$iconReg
                 """,
             )
@@ -276,23 +272,36 @@ const/4 v2, 0x4
         rowGuardMethod.removeInstruction(rowGuardMethod.implementation!!.instructions.size - 1)
         drawerClass.methods.add(rowGuardMethod)
 
-        val uMethod = drawerClass.methods.firstOrNull { it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
-        uMethod?.addInstructions(
+       val mClass = classes.firstOrNull { it.type == "Lcom/x/main/drawer/m;" }
+val oMethod = mClass?.methods?.firstOrNull { it.name == "o" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
+        oMethod?.addInstructions(
             0,
             """
                 move-object/from16 v0, p0
-                invoke-static {v0}, Lcom/x/main/drawer/a;->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
+                invoke-static {v0}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
                 move-result v0
-                if-eqz v0, :piko_draw_row
+                if-eqz v0, :piko_show_row
                 return-void
-                :piko_draw_row
+                :piko_show_row
+                nop
+            """,
+        )
+        val dMethod = drawerClass.methods.firstOrNull { it.name == "d" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
+        dMethod?.addInstructions(
+            0,
+            """
+                invoke-static/range {p2 .. p2}, ${drawerClass.type}->pikoShouldSkipDrawerRow(Ljava/lang/String;)Z
+                move-result v0
+                if-eqz v0, :piko_show_row
+                return-void
+                :piko_show_row
                 nop
             """,
         )
 
         val enabledMethod = MutableMethod(
             ImmutableMethod(
-                "Lcom/x/main/drawer/a;",
+                "${drawerClass.type}",
                 "pikoIsDrawerPikoIconEnabled",
                 emptyList(),
                 "Z",
