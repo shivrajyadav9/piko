@@ -103,7 +103,7 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
 
         // 1b. Tag field on navbars/a so ONLY our drawer instance uses the Piko P-gear icon (Explore keeps normal o-gear)
         val navClass = navbarIconLambdaFingerprint.classDef
-        navClass.fields.add(
+        navClass.instanceFields.add(
             ImmutableField(
                 navClass.type,
                 "pikoUsePikoIcon",
@@ -155,12 +155,12 @@ const/4 v2, 0x4
                 invoke-static {}, Lapp/morphe/extension/newx/settings/ComposeSettingsHook;->getSettingsClickHandler()Lkotlin/jvm/functions/Function0;
                 move-result-object v0
                 if-eqz v0, :piko_skip
-                const/4 v1, 0x0
-                const/4 v2, 0x1
+                sget-object v1, Landroidx/compose/ui/q;->a:Landroidx/compose/ui/q;
+                const/4 v2, 0x0
                 const/4 v3, 0x0
                 const/4 v4, 0x0
                 move-object v6, p0
-                const v7, 0x180006
+                const/high16 v7, 0x180000
                 const/16 v8, 0x3c
                 invoke-static/range {v0 .. v8}, Landroidx/compose/material3/b0;->h(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;ZLandroidx/compose/material3/p5;Landroidx/compose/ui/graphics/h1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
                 :piko_skip
