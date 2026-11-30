@@ -289,6 +289,50 @@ const/4 v2, 0x4
         }
 
        val mClass = classDefByOrNull("Lcom/x/main/drawer/m;")?.let { mutableClassDefBy(it) }
+        val mFooterMethod = mClass?.methods?.firstOrNull {
+            it.name == "e" &&
+                it.returnType == "V" &&
+                it.parameters.map { p -> p.type } == listOf(
+                    "I",
+                    "Landroidx/compose/runtime/Composer;",
+                    "Landroidx/compose/ui/Modifier;",
+                    "Lkotlin/jvm/functions/Function0;",
+                )
+        }
+        if (mFooterMethod != null) {
+            val footerInsns = mFooterMethod.implementation!!.instructions
+            val footerArrIndex = footerInsns.indexOfFirst { insn ->
+                insn.opcode == Opcode.SGET_OBJECT &&
+                    (insn as ReferenceInstruction).reference.toString().contains("Landroidx/compose/foundation/layout/n;->a:")
+            }
+            val footerPadIndex = footerInsns.indexOfFirst { insn ->
+                insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
+                    ((insn as ReferenceInstruction).reference as? MethodReference)?.let {
+                        it.definingClass == "Landroidx/compose/foundation/layout/c;" && it.name == "K"
+                    } == true
+            }
+            if (footerArrIndex != -1) {
+                val arrReg = (mFooterMethod.getInstruction(footerArrIndex) as OneRegisterInstruction).registerA
+                mFooterMethod.addInstructions(
+                    footerArrIndex + 1,
+                    """
+                        sget-object v$arrReg, Landroidx/compose/foundation/layout/n;->g:Landroidx/compose/foundation/layout/a3;
+                    """,
+                )
+            }
+            if (footerPadIndex != -1) {
+                val padCall = mFooterMethod.getInstruction(footerPadIndex) as RegisterRangeInstruction
+                val startPadReg = padCall.startRegister + 1
+                val endPadReg = padCall.startRegister + 3
+                mFooterMethod.addInstructions(
+                    footerPadIndex,
+                    """
+                        const/high16 v$startPadReg, 0x41800000
+                        const/high16 v$endPadReg, 0x41800000
+                    """,
+                )
+            }
+        }
 val oMethod = mClass?.methods?.firstOrNull { it.name == "o" && it.returnType == "V" && it.parameters.any { p -> p.type == "Ljava/lang/String;" } }
          if (oMethod != null) {
             val oStrReg = findStringParamReg(oMethod)
