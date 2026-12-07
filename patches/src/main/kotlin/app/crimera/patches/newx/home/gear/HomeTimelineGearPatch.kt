@@ -133,7 +133,10 @@ val homeTimelineGearPatch = bytecodePatch(
         // 4. Dynamically locate Gear icon field from navbars/a (same badge-dot anchor as DrawerPikoSettingsIconPatch)
         var gearIconRef: FieldReference? = null
         classDefForEach { cls ->
-            if (gearIconRef == null && cls.type.startsWith("Lcom/x/compose/navbars/")) {
+            if (gearIconRef == null &&
+                   cls.type.startsWith("Lcom/x/") &&
+                   cls.methods.any { it.name == "<init>" && it.parameters.size == 2 && it.parameters[0].type == "Z" && it.parameters[1].type == "B" }
+               ) { 
                 val inv = cls.methods.firstOrNull { it.name == "invoke" && it.parameters.size == 2 } ?: return@classDefForEach
                 val invInsns = inv.implementation?.instructions?.toList() ?: return@classDefForEach
                 for (i in invInsns.indices) {
