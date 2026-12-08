@@ -15,6 +15,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstructio
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.PackedSwitchPayload
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
@@ -212,27 +215,66 @@ val homeTimelineGearPatch = bytecodePatch(
         val resolvedSizeRef = sizeMethodRef
             ?: throw PatchException("HomeTimelineGearPatch: could not find Modifier.size(Dp)")
 
-        // 6. Dynamically locate the icon composable (com/x/compose/core/* with Decompose RESUMED/CREATED + icon draw)
+      // 6. Dynamically locate the Follow icon composable lambda & its switch case byte
         var iconClassDef: ClassDef? = null
+        var iconCaseByte: Int? = null
         classDefForEach { cls ->
-            if (iconClassDef == null && cls.type.startsWith("Lcom/x/compose/core/")) {
-                val inv = cls.methods.firstOrNull {
-                    it.name == "invoke" && it.returnType == "Ljava/lang/Object;" && it.parameters.size == 2
-                } ?: return@classDefForEach
-                val invInsns = inv.implementation?.instructions ?: return@classDefForEach
-                val hasResumed = invInsns.any { insn ->
-                    insn.opcode == Opcode.SGET_OBJECT &&
-                        (insn as ReferenceInstruction).reference.toString().contains("RESUMED")
-                }
-                val iconDrawCount = invInsns.count { insn ->
-                    insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
-                        ((insn as ReferenceInstruction).reference as? MethodReference)?.let { ref ->
-                            ref.definingClass.startsWith("Lcom/x/compose/core/") &&
-                                ref.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;"
-                        } == true
-                }
-                if (hasResumed && iconDrawCount >= 5) {
-                    iconClassDef = cls
+            if (iconClassDef == null && cls.type.startsWith("Lcom/x/home/")) {
+                for (m in cls.methods) {
+                    if (m.returnType == "V" &&
+                        m.parameters.map { it.type } == listOf(
+                            navStateType,
+                            "Lkotlin/jvm/functions/Function0;",
+                            "Landroidx/compose/ui/Modifier;",
+                            "Landroidx/compose/runtime/Composer;",
+                            "I",
+                        )
+                    ) {
+                        val mInsns = m.implementation?.instructions?.toList() ?: continue
+                        val followIdx = mInsns.indexOfFirst { insn ->
+                            insn.opcode == Opcode.SGET_OBJECT &&
+                                ((insn as ReferenceInstruction).reference as? FieldReference)?.let {
+                                    it.definingClass == resolvedFollowDef.type && it.name == followField.name
+                                } == true
+                        }
+                        if (followIdx == -1) continue
+                        val lambdaFieldRef = mInsns.drop(followIdx + 1).take(35).firstOrNull { insn ->
+                            insn.opcode == Opcode.SGET_OBJECT &&
+                                ((insn as ReferenceInstruction).reference as? FieldReference)?.type == "Landroidx/compose/runtime/internal/h;"
+                        }?.let { (it as ReferenceInstruction).reference as FieldReference } ?: continue
+
+                        val holderDef = classDefByOrNull(lambdaFieldRef.definingClass) ?: continue
+                        val clinit = holderDef.methods.firstOrNull { it.name == "<clinit>" } ?: continue
+                        val cInsns = clinit.implementation?.instructions?.toList() ?: continue
+                        val sputIdx = cInsns.indexOfFirst { insn ->
+                            insn.opcode == Opcode.SPUT_OBJECT &&
+                                ((insn as ReferenceInstruction).reference as? FieldReference)?.let {
+                                    it.definingClass == lambdaFieldRef.definingClass && it.name == lambdaFieldRef.name
+                                } == true
+                        }
+                        if (sputIdx == -1) continue
+                        for (k in sputIdx - 1 downTo maxOf(0, sputIdx - 15)) {
+                            val ci = cInsns[k]
+                            if (ci.opcode == Opcode.INVOKE_DIRECT) {
+                                val ref = (ci as ReferenceInstruction).reference as? MethodReference ?: continue
+                                if (ref.name == "<init>" && ref.definingClass != "Landroidx/compose/runtime/internal/h;") {
+                                    iconClassDef = classDefByOrNull(ref.definingClass)
+                                    if (ref.parameterTypes.size == 1 && ref.parameterTypes[0].toString() == "B") {
+                                        val byteReg = (ci as FiveRegisterInstruction).registerD
+                                        for (j in k - 1 downTo maxOf(0, k - 8)) {
+                                            val prev = cInsns[j]
+                                            if (prev is OneRegisterInstruction && prev.registerA == byteReg && prev is NarrowLiteralInstruction) {
+                                                iconCaseByte = prev.narrowLiteral
+                                                break
+                                            }
+                                        }
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                        if (iconClassDef != null) break
+                    }
                 }
             }
         }
@@ -430,7 +472,29 @@ val homeTimelineGearPatch = bytecodePatch(
             it.name == "invoke" && it.returnType == "Ljava/lang/Object;" && it.parameters.size == 2
         }
         val insns = iconMethod.implementation!!.instructions.toList()
-        val firstIconSgetIndex = insns.indexOfFirst { insn ->
+       var caseStartIndex = 0
+        if (iconCaseByte != null) {
+            val insnOffsets = IntArray(insns.size)
+            var off = 0
+            for (i in insns.indices) {
+                insnOffsets[i] = off
+                off += insns[i].codeUnits
+            }
+            val switchIdx = insns.indexOfFirst { it.opcode == Opcode.PACKED_SWITCH }
+            if (switchIdx != -1) {
+                val switchOff = insnOffsets[switchIdx]
+                val payloadOff = switchOff + (insns[switchIdx] as OffsetInstruction).codeOffset
+                val payload = insns.indices.firstOrNull { insnOffsets[it] == payloadOff }
+                    ?.let { insns[it] as? PackedSwitchPayload }
+                val targetEl = payload?.switchElements?.firstOrNull { it.key == iconCaseByte }
+                if (targetEl != null) {
+                    val targetOff = switchOff + targetEl.offset
+                    val targetIdx = insns.indices.firstOrNull { insnOffsets[it] == targetOff }
+                    if (targetIdx != null) caseStartIndex = targetIdx
+                }
+            }
+        }
+        val firstIconSgetIndex = insns.indexOfFirstIndexed(caseStartIndex) { insn ->
             insn.opcode == Opcode.SGET_OBJECT &&
                 ((insn as ReferenceInstruction).reference as? FieldReference)?.type == "Lcom/x/icons/b;"
         }
