@@ -27,7 +27,12 @@ private val hazeModeFingerprint =
     Fingerprint(
         strings = listOf("x_lite_infra_haze_blur_enabled", "x_lite_infra_haze_adaptive_performance_enabled"),
     )
-private const val FLOATING_NAV_SWITCH = "android_x_lite_glass_bottom_nav_enabled"
+
+private val FORCE_TRUE_SWITCHES =
+    setOf(
+        "android_x_lite_glass_bottom_nav_enabled",
+        "x_android_navigation_drawer_underlay_enabled",
+    )
 
 private val BLUR_FEATURE_SWITCHES =
     setOf(
@@ -159,15 +164,19 @@ val enableBlurEffectsPatch =
                         val insn = insns[i]
                         if (insn.opcode == Opcode.CONST_STRING) {
                             val str = ((insn as ReferenceInstruction).reference as? StringReference)?.string
-                            if (str in BLUR_FEATURE_SWITCHES || str == FLOATING_NAV_SWITCH) {
+                            if (str in BLUR_FEATURE_SWITCHES || str in FORCE_TRUE_SWITCHES) {
                                 val end = minOf(insns.size - 1, i + 6)
                                 for (j in (i + 1) until end) {
                                     val call = insns[j]
                                     val next = insns[j + 1]
                                     val ref = (call as? ReferenceInstruction)?.reference as? MethodReference
-                                    if (ref != null && ref.name == "getBoolean" && ref.returnType == "Z" && next.opcode == Opcode.MOVE_RESULT) {
+                                    if (ref != null &&
+                                        (ref.name == "getBoolean" || ref.name == "peekBoolean") &&
+                                        ref.returnType == "Z" &&
+                                        next.opcode == Opcode.MOVE_RESULT
+                                    ) {
                                         val resReg = (next as OneRegisterInstruction).registerA
-                                        insertPoints.add(Triple(j + 1, resReg, str == FLOATING_NAV_SWITCH))
+                                        insertPoints.add(Triple(j + 1, resReg, str in FORCE_TRUE_SWITCHES))
                                         break
                                     }
                                 }
@@ -205,6 +214,17 @@ val enableBlurEffectsPatch =
             }
             if (blurEnumType != null) {
                 val resolvedBlurEnum = blurEnumType!!
+                var blurStateClassType: String? = null
+                classDefForEach { cls ->
+                    if (blurStateClassType == null &&
+                        cls.type.startsWith("Lcom/x/device/clustering/") &&
+                        cls.type != resolvedBlurEnum &&
+                        cls.instanceFields.any { it.type == resolvedBlurEnum }
+                    ) {
+                        blurStateClassType = cls.type
+                    }
+                }
+
                 classDefForEach { cls ->
                     if (cls.type.startsWith("Lcom/x/compose/core/")) {
                         cls.methods.forEach { method ->
@@ -227,6 +247,46 @@ val enableBlurEffectsPatch =
                                     :piko_u0_off
                                     sget-object v0, $resolvedBlurEnum->NONE:$resolvedBlurEnum
                                     return-object v0
+                                    """.trimIndent(),
+                                )
+                            }
+                        }
+                    } else if (cls.type.startsWith("Lcom/x/device/clustering/") &&
+                        (cls.accessFlags and AccessFlags.INTERFACE.value) == 0 &&
+                        (cls.accessFlags and AccessFlags.ABSTRACT.value) == 0 &&
+                        cls.methods.any { it.parameters.isEmpty() && it.returnType == resolvedBlurEnum }
+                    ) {
+                        val mutableCls = mutableClassDefBy(cls)
+                        mutableCls.methods.forEach { method ->
+                            if (method.implementation == null) return@forEach
+                            if (method.parameters.isEmpty() && method.returnType == resolvedBlurEnum) {
+                                method.addInstructions(
+                                    0,
+                                    """
+                                    invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
+                                    move-result v0
+                                    if-eqz v0, :piko_cls_blur_off
+                                    sget-object v0, $resolvedBlurEnum->PROGRESSIVE_BLUR:$resolvedBlurEnum
+                                    return-object v0
+                                    :piko_cls_blur_off
+                                    sget-object v0, $resolvedBlurEnum->NONE:$resolvedBlurEnum
+                                    return-object v0
+                                    """.trimIndent(),
+                                )
+                            } else if (blurStateClassType != null &&
+                                method.parameters.isEmpty() &&
+                                method.returnType == "Z" &&
+                                method.implementation!!.instructions.any { insn ->
+                                    insn.opcode == Opcode.IGET_BOOLEAN &&
+                                        ((insn as ReferenceInstruction).reference as? FieldReference)?.definingClass == blurStateClassType
+                                }
+                            ) {
+                                method.addInstructions(
+                                    0,
+                                    """
+                                    invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
+                                    move-result v0
+                                    return v0
                                     """.trimIndent(),
                                 )
                             }
