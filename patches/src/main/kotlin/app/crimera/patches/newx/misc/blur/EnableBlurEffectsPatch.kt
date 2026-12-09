@@ -10,6 +10,7 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -278,6 +279,55 @@ val enableBlurEffectsPatch =
                                         """.trimIndent(),
                                     )
                                 }
+                            } else if ((method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                                (method.returnType.startsWith("Ldev/chrisbanes/haze/blur/") ||
+                                    method.returnType == "Landroidx/compose/ui/Modifier;")
+                            ) {
+                                val insns = method.implementation?.instructions?.toList() ?: return@forEach
+                                val tintEdits = mutableListOf<Triple<Int, Int, Int>>()
+                                for (i in 0 until insns.size - 1) {
+                                    val cur = insns[i]
+                                    val nxt = insns[i + 1]
+                                    val ref = (nxt as? ReferenceInstruction)?.reference as? MethodReference
+                                    if (ref != null &&
+                                        ref.definingClass.startsWith("Landroidx/compose/ui/graphics/") &&
+                                        ref.returnType == "J" &&
+                                        ref.parameterTypes.size == 2 &&
+                                        ref.parameterTypes[0].toString() == "F" &&
+                                        ref.parameterTypes[1].toString() == "J" &&
+                                        cur is NarrowLiteralInstruction &&
+                                        cur is OneRegisterInstruction
+                                    ) {
+                                        val lit = cur.narrowLiteral
+                                        if (lit == 0x3f400000 || lit == 0x3f666666) {
+                                            tintEdits.add(Triple(i, cur.registerA, lit))
+                                        }
+                                    }
+                                }
+                                if (tintEdits.isNotEmpty()) {
+                                    val mutableMethod = mutableClassDefBy(cls).methods.first {
+                                        it.name == method.name &&
+                                            it.returnType == method.returnType &&
+                                            it.parameterTypes == method.parameterTypes
+                                    }
+                                    for ((idx, reg, origLit) in tintEdits.asReversed()) {
+                                        val newConst = if (origLit == 0x3f400000) "const/high16 v$reg, 0x3f000000" else "const v$reg, 0x3f0ccccd"
+                                        val origConst = if (origLit == 0x3f400000) "const/high16 v$reg, 0x3f400000" else "const v$reg, 0x3f666666"
+                                        mutableMethod.addInstructions(
+                                            idx + 1,
+                                            """
+                                            invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
+                                            move-result v$reg
+                                            if-eqz v$reg, :piko_tint_off_$idx
+                                            $newConst
+                                            goto :piko_tint_done_$idx
+                                            :piko_tint_off_$idx
+                                            $origConst
+                                            :piko_tint_done_$idx
+                                            """.trimIndent(),
+                                        )
+                                    }
+                                }
                             }
                         }
                     } else if (cls.type.startsWith("Lcom/x/device/clustering/") &&
@@ -374,48 +424,109 @@ val enableBlurEffectsPatch =
                         }
                     }
                 }
+                var blurTintClsType: String? = null
+                var blurStyleWrapperClsType: String? = null
+                var blurLambdaClsType: String? = null
                 var defaultStyleClsType: String? = null
                 var defaultStyleFieldName: String? = null
                 if (blurStyleIface != null) {
                     classDefForEach { cls ->
-                        if (defaultStyleClsType == null &&
-                            cls.type.startsWith("Ldev/chrisbanes/haze/blur/") &&
-                            blurStyleIface in cls.interfaces
-                        ) {
-                            val singleton = cls.staticFields.firstOrNull { it.type == cls.type }
-                            if (singleton != null) {
-                                defaultStyleClsType = cls.type
-                                defaultStyleFieldName = singleton.name
+                        if (cls.type.startsWith("Ldev/chrisbanes/haze/blur/")) {
+                            if (blurStyleWrapperClsType == null &&
+                                blurStyleIface in cls.interfaces &&
+                                cls.methods.any {
+                                    it.name == "<init>" &&
+                                        it.parameters.size == 1 &&
+                                        it.parameters[0].type == "Lkotlin/jvm/functions/Function1;"
+                                }
+                            ) {
+                                blurStyleWrapperClsType = cls.type
+                            } else if (defaultStyleClsType == null && blurStyleIface in cls.interfaces) {
+                                val singleton = cls.staticFields.firstOrNull { it.type == cls.type }
+                                if (singleton != null) {
+                                    defaultStyleClsType = cls.type
+                                    defaultStyleFieldName = singleton.name
+                                }
+                            } else if (blurTintClsType == null &&
+                                cls.instanceFields.count() == 1 &&
+                                cls.instanceFields.first().type == "J" &&
+                                cls.methods.any {
+                                    it.name == "<init>" &&
+                                        it.parameters.size == 1 &&
+                                        it.parameters[0].type == "J"
+                                }
+                            ) {
+                                blurTintClsType = cls.type
                             }
+                        } else if (blurLambdaClsType == null &&
+                            cls.type.startsWith("Lcom/x/compose/core/") &&
+                            "Lkotlin/jvm/functions/Function1;" in cls.interfaces &&
+                            cls.methods.any {
+                                it.name == "<init>" &&
+                                    it.parameters.map { p -> p.type } == listOf(
+                                        "Z",
+                                        "F",
+                                        "F",
+                                        "J",
+                                        "Ljava/util/List;",
+                                        "Lkotlin/jvm/functions/Function1;",
+                                    )
+                            }
+                        ) {
+                            blurLambdaClsType = cls.type
                         }
                     }
                 }
-                if (blurModClsType != null && blurModMethodName != null && blurStyleIface != null &&
-                    perfIface != null && defaultStyleClsType != null && defaultStyleFieldName != null
-                ) {
+                if (blurModClsType != null && blurModMethodName != null && blurStyleIface != null && perfIface != null) {
                     val targetMethod = mutableClassDefBy(glassModCls!!).methods.first {
                         it.name == glassModMethodName &&
                             it.parameterTypes.map { p -> p.toString() } == glassModParamTypes
                     }
-                    targetMethod.addInstructions(
-                        0,
-                        """
-                        sget v0, Landroid/os/Build${'$'}VERSION;->SDK_INT:I
-                        const/16 v1, 0x21
-                        if-ge v0, v1, :piko_glass_native
-                        invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
-                        move-result v0
-                        if-eqz v0, :piko_glass_native
-                        sget-object v2, $defaultStyleClsType->$defaultStyleFieldName:$defaultStyleClsType
-                        const/4 v3, 0x0
-                        const/16 v4, 0x4
-                        invoke-static {p0, p1, v2, v3, v4}, $blurModClsType->$blurModMethodName(Landroidx/compose/ui/Modifier;${g0Type}${blurStyleIface}${perfIface}I)Landroidx/compose/ui/Modifier;
-                        move-result-object v0
-                        return-object v0
-                        :piko_glass_native
-                        """.trimIndent(),
-                    )
-                }
+                    val styleSetup =
+                        if (blurTintClsType != null && blurStyleWrapperClsType != null && blurLambdaClsType != null) {
+                            """
+                            new-instance v0, $blurTintClsType
+                            const-wide v4, -0x6700000000000000L
+                            invoke-direct {v0, v4, v5}, $blurTintClsType-><init>(J)V
+                            invoke-static {v0}, Ljava/util/Collections;->singletonList(Ljava/lang/Object;)Ljava/util/List;
+                            move-result-object v6
+                            new-instance v0, $blurLambdaClsType
+                            const/4 v1, 0x1
+                            const/high16 v2, 0x41e00000
+                            const v3, 0x3d4ccccd
+                            const-wide v4, -0x100000000000000L
+                            const/4 v7, 0x0
+                            invoke-direct/range {v0 .. v7}, $blurLambdaClsType-><init>(ZFFJLjava/util/List;Lkotlin/jvm/functions/Function1;)V
+                            new-instance v2, $blurStyleWrapperClsType
+                            invoke-direct {v2, v0}, $blurStyleWrapperClsType-><init>(Lkotlin/jvm/functions/Function1;)V
+                            """.trimIndent()
+                        } else if (defaultStyleClsType != null && defaultStyleFieldName != null) {
+                            "sget-object v2, $defaultStyleClsType->$defaultStyleFieldName:$defaultStyleClsType"
+                        } else {
+                            null
+                        }
+                    if (styleSetup != null) {
+                        targetMethod.addInstructions(
+                            0,
+                            """
+                            sget v0, Landroid/os/Build${'$'}VERSION;->SDK_INT:I
+                            const/16 v1, 0x21
+                            if-ge v0, v1, :piko_glass_native
+                            invoke-static {}, $hazeClassType->pikoIsBlurEnabled()Z
+                            move-result v0
+                            if-eqz v0, :piko_glass_native
+                            $styleSetup
+                            const/4 v3, 0x0
+                            const/16 v4, 0x4
+                            invoke-static {p0, p1, v2, v3, v4}, $blurModClsType->$blurModMethodName(Landroidx/compose/ui/Modifier;${g0Type}${blurStyleIface}${perfIface}I)Landroidx/compose/ui/Modifier;
+                            move-result-object v0
+                            return-object v0
+                            :piko_glass_native
+                            """.trimIndent(),
+                        )
+                    }
+                }  
+  
             }
         }
 
