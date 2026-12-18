@@ -279,24 +279,38 @@ mutableRowHelperMethod.addInstructions(0, overlayHeaderCheckSmali)
         // 6. Lower feed vertical reel aspect ratio floor from 0.8f to 0.63f.
         var patchedAspectRatio = false
         classDefForEach { cls ->
-                   for (m in cls.methods) {
-                       if (!m.parameters.any { it.type == "Lcom/instagram/feed/media/Media;" || it.type == "Lcom/instagram/common/session/UserSession;" }) continue
-val insns = m.implementation?.instructions?.toList() ?: continue
-var has08fCmp = false
-var has075fFloor = false
-var has08fFloor = false
-for (i in insns.indices) {
-val insn = insns[i]
-val lit = (insn as? NarrowLiteralInstruction)?.narrowLiteral ?: continue
-val nextOpcode = insns.getOrNull(i + 1)?.opcode
-val isCmp = nextOpcode == Opcode.CMPG_FLOAT || nextOpcode == Opcode.CMPL_FLOAT
-if (insn.opcode == Opcode.CONST && lit == 0x3f4ccccd) {
-if (isCmp) has08fCmp = true else has08fFloor = true
-} else if (insn.opcode == Opcode.CONST_HIGH16 && lit == 0x3f400000 && !isCmp) {
-has075fFloor = true
-}
-}
-if (!has08fCmp || !has075fFloor || !has08fFloor) continue
+            for (m in cls.methods) {
+                val hasMediaOrSession = m.parameters.any {
+                    it.type == "Lcom/instagram/feed/media/Media;" ||
+                        it.type == "Lcom/instagram/common/session/UserSession;"
+                }
+                val isStaticFloatClamp =
+                    AccessFlags.STATIC.isSet(m.accessFlags) &&
+                        m.returnType == "F" &&
+                        m.parameters.size == 1 &&
+                        m.parameters[0].type == "F"
+                if (!hasMediaOrSession && !isStaticFloatClamp) continue
+                val insns = m.implementation?.instructions?.toList() ?: continue
+                var has08fCmp = false
+                var has075fFloor = false
+                var has08fFloor = false
+                var has191fCap = false
+                for (i in insns.indices) {
+                    val insn = insns[i]
+                    val lit = (insn as? NarrowLiteralInstruction)?.narrowLiteral ?: continue
+                    val nextOpcode = insns.getOrNull(i + 1)?.opcode
+                    val isCmp = nextOpcode == Opcode.CMPG_FLOAT || nextOpcode == Opcode.CMPL_FLOAT
+                    if (insn.opcode == Opcode.CONST && lit == 0x3f4ccccd) {
+                        if (isCmp) has08fCmp = true else has08fFloor = true
+                    } else if (insn.opcode == Opcode.CONST_HIGH16 && lit == 0x3f400000 && !isCmp) {
+                        has075fFloor = true
+                    } else if (insn.opcode == Opcode.CONST && lit == 0x3ff47ae1) {
+                        has191fCap = true
+                    }
+                }
+                val matchesLegacy = hasMediaOrSession && has08fCmp && has075fFloor && has08fFloor
+                val matchesV458 = m.returnType == "F" && has08fFloor && has191fCap && insns.size < 300
+                if (!matchesLegacy && !matchesV458) continue
 
                     val mutableCls = mutableClassDefBy(cls)
                     val mutableMethod = mutableCls.methods.first {
