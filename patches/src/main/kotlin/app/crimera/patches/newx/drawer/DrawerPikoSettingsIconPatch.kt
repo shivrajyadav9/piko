@@ -97,7 +97,9 @@ val drawerPikoSettingsIconPatch = bytecodePatch(
                         val insns = m.implementation?.instructions ?: continue
                         val hasThemeRef = insns.any { insn ->
                             insn.opcode == Opcode.SGET_OBJECT &&
-                                (insn as ReferenceInstruction).reference.toString().contains("Lcom/x/android/theme/api/")
+                                (insn as ReferenceInstruction).reference.toString().let {
+                                    it.contains("Lcom/x/android/theme/api/") || it.contains("Lcom/x/xds/core/")
+                        }
                         }
                         val b0Ref = insns.firstOrNull { insn ->
                             insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
