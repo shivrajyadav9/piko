@@ -32,6 +32,8 @@ private const val REMEMBERED_FEED_FLAG = 0x810e4c00064e2fL // 36325991576391215L
 private const val FOR_YOU_PICKER_FLAG = 0x810e4c00004e29L // 36325991575997993L
 private const val REMEMBERED_FEED_FLAG_456 = 0x810dc800064de4L
 private const val FOR_YOU_PICKER_FLAG_456 = 0x810dc800004ddeL
+private const val REMEMBERED_FEED_FLAG_458 = 0x810d8100064cc4L
+private const val FOR_YOU_PICKER_FLAG_458 = 0x810d8100004cbeL
 private const val TITLE_SWITCHER_CLASS = "Lcom/instagram/actionbar/ActionBarTitleViewSwitcher;"
 
 private val savedFeedPrefClassFingerprint =
@@ -68,7 +70,45 @@ val prefClass = mutableClassDefBy(savedFeedPrefClassFingerprint.classDef)
             resolvedPrefClassType = prefClassType
             addInstagramBooleanSettingHelpers(prefClass, "pikoDefaultFollowingSetting", "pikoGetDefaultFollowingSetting", "pikoIsDefaultFollowingEnabled", "piko_default_following_for_you", defaultValue = true, restartRequired = true)
 
-            // 1. Patch each direct read of REMEMBERED_FEED_FLAG and FOR_YOU_PICKER_FLAG.
+            // 1. Dynamically discover + patch each direct read of REMEMBERED_FEED_FLAG and FOR_YOU_PICKER_FLAG.
+            val targetFlags = mutableSetOf(
+                REMEMBERED_FEED_FLAG,
+                FOR_YOU_PICKER_FLAG,
+                REMEMBERED_FEED_FLAG_456,
+                FOR_YOU_PICKER_FLAG_456,
+                REMEMBERED_FEED_FLAG_458,
+                FOR_YOU_PICKER_FLAG_458,
+            )
+            classDefForEach { classDef ->
+                classDef.methods.forEach { method ->
+                    val insns = method.implementation?.instructions?.toList() ?: return@forEach
+                    var callsPref = false
+                    val candidateFlags = mutableListOf<Long>()
+                    for (insn in insns) {
+                        if (insn is ReferenceInstruction) {
+                            val ref = insn.reference as? MethodReference
+                            if (ref != null && ref.definingClass == prefClassType && (ref.returnType == "Ljava/lang/String;" || ref.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;"))) {
+                                callsPref = true
+                            }
+                        } else if (insn.opcode == Opcode.CONST_WIDE && insn is WideLiteralInstruction) {
+                            val lit = insn.wideLiteral
+                            if ((lit ushr 56) == 0x81L && ((lit ushr 16) and 0xFFFFL) == 0x0006L) {
+                                candidateFlags.add(lit)
+                            }
+                        }
+                    }
+                    if (callsPref) {
+                        for (remFlag in candidateFlags) {
+                            targetFlags.add(remFlag)
+                            val low = remFlag and 0xFFFFL
+                            if (low >= 6L) {
+                                targetFlags.add(((remFlag ushr 32) shl 32) or (low - 6L))
+                            }
+                        }
+                    }
+                }
+            }
+
             var patchedReads = 0
             classDefForEach { classDef ->
                 classDef.methods.forEach { method ->
@@ -79,8 +119,9 @@ val prefClass = mutableClassDefBy(savedFeedPrefClassFingerprint.classDef)
                         val insn = insns[i]
                         if (insn.opcode == Opcode.CONST_WIDE && insn is WideLiteralInstruction) {
                             val lit = insn.wideLiteral
-                            if (lit == REMEMBERED_FEED_FLAG || lit == FOR_YOU_PICKER_FLAG || lit == REMEMBERED_FEED_FLAG_456 || lit == FOR_YOU_PICKER_FLAG_456 ){
-                                val end = minOf(insns.size - 1, i + 6)
+                            if (lit in targetFlags) {
+
+            val end = minOf(insns.size - 1, i + 6)
                                 for (j in (i + 1) until end) {
                                     val call = insns[j]
                                     val next = insns[j + 1]
