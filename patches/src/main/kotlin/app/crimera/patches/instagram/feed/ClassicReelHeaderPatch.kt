@@ -280,6 +280,7 @@ mutableRowHelperMethod.addInstructions(0, overlayHeaderCheckSmali)
         var patchedAspectRatio = false
         classDefForEach { cls ->
             for (m in cls.methods) {
+                if (m.name == "onDrawFrame") continue
                 val hasMediaOrSession = m.parameters.any {
                     it.type == "Lcom/instagram/feed/media/Media;" ||
                         it.type == "Lcom/instagram/common/session/UserSession;"
@@ -289,7 +290,6 @@ mutableRowHelperMethod.addInstructions(0, overlayHeaderCheckSmali)
                         m.returnType == "F" &&
                         m.parameters.size == 1 &&
                         m.parameters[0].type == "F"
-                if (!hasMediaOrSession && !isStaticFloatClamp) continue
                 val insns = m.implementation?.instructions?.toList() ?: continue
                 var has08fCmp = false
                 var has075fFloor = false
@@ -308,8 +308,8 @@ mutableRowHelperMethod.addInstructions(0, overlayHeaderCheckSmali)
                         has191fCap = true
                     }
                 }
-                val matchesLegacy = hasMediaOrSession && has08fCmp && has075fFloor && has08fFloor
-                val matchesV458 = m.returnType == "F" && has08fFloor && has191fCap && insns.size < 300
+                val matchesLegacy = has08fCmp && has075fFloor && has08fFloor
+                val matchesV458 = (hasMediaOrSession || isStaticFloatClamp) && m.returnType == "F" && has08fFloor && has191fCap && insns.size < 300
                 if (!matchesLegacy && !matchesV458) continue
 
                     val mutableCls = mutableClassDefBy(cls)
