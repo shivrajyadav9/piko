@@ -240,7 +240,7 @@ val homeTimelineGearPatch = bytecodePatch(
                         if (followIdx == -1) continue
                         val lambdaFieldRef = mInsns.drop(followIdx + 1).take(35).firstOrNull { insn ->
                             insn.opcode == Opcode.SGET_OBJECT &&
-                                ((insn as ReferenceInstruction).reference as? FieldReference)?.type == "Landroidx/compose/runtime/internal/h;"
+                                ((insn as ReferenceInstruction).reference as? FieldReference)?.type?.startsWith("Landroidx/compose/runtime/internal/") == true
                         }?.let { (it as ReferenceInstruction).reference as FieldReference } ?: continue
 
                         val holderDef = classDefByOrNull(lambdaFieldRef.definingClass) ?: continue
@@ -257,7 +257,7 @@ val homeTimelineGearPatch = bytecodePatch(
                             val ci = cInsns[k]
                             if (ci.opcode == Opcode.INVOKE_DIRECT) {
                                 val ref = (ci as ReferenceInstruction).reference as? MethodReference ?: continue
-                                if (ref.name == "<init>" && ref.definingClass != "Landroidx/compose/runtime/internal/h;") {
+                                if (ref.name == "<init>" && !ref.definingClass.startsWith("Landroidx/compose/runtime/internal/")) {
                                     iconClassDef = classDefByOrNull(ref.definingClass)
                                     if (ref.parameterTypes.size == 1 && ref.parameterTypes[0].toString() == "B") {
                                         val byteReg = (ci as FiveRegisterInstruction).registerD
