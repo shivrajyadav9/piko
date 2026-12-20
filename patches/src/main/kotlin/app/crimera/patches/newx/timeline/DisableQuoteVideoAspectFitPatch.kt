@@ -34,7 +34,7 @@ private val disableQuoteVideoAspectFitResourcesPatch =
                     "piko_my_patches_category_title" to "My Patches",
                     "piko_my_patches_category_summary" to "Custom patches",
                     "piko_my_patches_disable_quote_video_aspect_fit_title" to "Disable quote video aspect fit",
-                    "piko_my_patches_disable_quote_video_aspect_fit_summary" to "Disable aspect-fit cropping on quoted tweet videos",
+                    "piko_my_patches_disable_quote_video_aspect_fit_summary" to "Disable aspect-fit letterboxing on quoted tweet videos",
                 ).forEach { (name, value) ->
                     if (name in existingNames) return@forEach
                     val stringElement = document.createElement("string")
@@ -50,36 +50,47 @@ private val disableQuoteVideoAspectFitResourcesPatch =
 val disableQuoteVideoAspectFitPatch =
     bytecodePatch(
         name = "Disable quote video aspect fit",
-        description = "Disables aspect-fit cropping on quoted tweet videos with an on/off toggle inside My Patches in Piko Settings.",
+        description = "Disables aspect-fit letterboxing on quoted tweet videos with an on/off toggle inside My Patches in Piko Settings.",
     ) {
         compatibleWith(COMPATIBILITY_NEW_X)
         dependsOn(disableQuoteVideoAspectFitResourcesPatch)
 
         execute {
             var targetClassDef: ClassDef? = null
+            var targetMethodName: String? = null
+            var targetReturnType: String? = null
             classDefForEach { cls ->
-                if (targetClassDef == null && cls.type.startsWith("Lcom/x/ui/common/post/quote/")) {
-                    val matches = cls.methods.any { m ->
-                        m.implementation?.instructions?.any { insn ->
-                            insn.opcode == Opcode.CONST_STRING &&
-                                ((insn as ReferenceInstruction).reference as? StringReference)?.string
-                                    ?.contains("QuotedAspectFit(maxCropFraction=") == true
-                        } == true
+                if (targetClassDef == null && cls.type.startsWith("Lcom/x/urt/")) {
+                    cls.methods.forEach { m ->
+                        if (targetClassDef == null &&
+                            (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                            m.parameters.size == 1 &&
+                            m.parameters[0].type == "Lcom/x/featureswitches/FeatureSwitchesRepository;" &&
+                            m.returnType.startsWith("Lcom/x/urt/items/post/quote/") &&
+                            m.implementation?.instructions?.any { insn ->
+                                insn.opcode == Opcode.CONST_STRING &&
+                                    ((insn as ReferenceInstruction).reference as? StringReference)?.string ==
+                                    "android_ui_quote_tweet_video_aspect_fit_max_crop_fraction"
+                            } == true
+                        ) {
+                            targetClassDef = cls
+                            targetMethodName = m.name
+                            targetReturnType = m.returnType
+                        }
                     }
-                    if (matches) targetClassDef = cls
                 }
             }
 
             val mutableCls = mutableClassDefBy(
-                targetClassDef ?: throw PatchException("DisableQuoteVideoAspectFitPatch: could not find QuotedAspectFit class"),
+                targetClassDef ?: throw PatchException("DisableQuoteVideoAspectFitPatch: could not find quote video aspect fit factory"),
             )
             val targetClassType = mutableCls.type
-            val targetMethod = mutableCls.methods.firstOrNull {
-                (it.accessFlags and AccessFlags.STATIC.value) == 0 &&
-                    it.parameters.isEmpty() &&
-                    it.returnType == "Z" &&
-                    it.implementation != null
-            } ?: throw PatchException("DisableQuoteVideoAspectFitPatch: could not find QuotedAspectFit check method")
+            val targetMethod = mutableCls.methods.first {
+                it.name == targetMethodName &&
+                    it.returnType == targetReturnType &&
+                    it.parameters.size == 1 &&
+                    it.parameters[0].type == "Lcom/x/featureswitches/FeatureSwitchesRepository;"
+            }
 
             val helperMethod = ImmutableMethod(
                 targetClassType,
@@ -111,7 +122,7 @@ val disableQuoteVideoAspectFitPatch =
                 move-result v0
                 if-eqz v0, :piko_keep_aspect_fit
                 const/4 v0, 0x0
-                return v0
+                return-object v0
                 :piko_keep_aspect_fit
                 nop
                 """.trimIndent(),
