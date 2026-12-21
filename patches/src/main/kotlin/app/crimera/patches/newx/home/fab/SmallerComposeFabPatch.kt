@@ -70,7 +70,7 @@ val smallerComposeFabPatch =
                     cls.methods.forEach { m ->
                         if (fabComposableRef == null && m.name == "invoke") {
                             m.implementation?.instructions?.forEach { insn ->
-                                if (fabComposableRef == null && insn.opcode == Opcode.INVOKE_STATIC) {
+                                if (fabComposableRef == null && (insn.opcode == Opcode.INVOKE_STATIC || insn.opcode == Opcode.INVOKE_STATIC_RANGE)) {
                                     val ref = (insn as ReferenceInstruction).reference as? MethodReference
                                     if (ref != null &&
                                         ref.returnType == "V" &&
@@ -109,7 +109,7 @@ val smallerComposeFabPatch =
             for (i in 0 until insns.size - 1) {
                 val cur = insns[i]
                 val nxt = insns[i + 1]
-                if (cur is NarrowLiteralInstruction && cur is OneRegisterInstruction && nxt.opcode == Opcode.INVOKE_STATIC) {
+                if (cur is NarrowLiteralInstruction && cur is OneRegisterInstruction && (nxt.opcode == Opcode.INVOKE_STATIC || nxt.opcode == Opcode.INVOKE_STATIC_RANGE)) {
                     val callRef = (nxt as ReferenceInstruction).reference as? MethodReference
                     val dpVal = java.lang.Float.intBitsToFloat(cur.narrowLiteral)
                     if (callRef != null &&
