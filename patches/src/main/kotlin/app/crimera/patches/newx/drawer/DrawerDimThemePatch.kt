@@ -86,7 +86,6 @@ val drawerDimThemePatch = bytecodePatch(
         var radioMethodRef: MethodReference? = null
 
         fun isRadioRowCall(ref: MethodReference): Boolean =
-            ref.definingClass.startsWith("Lcom/x/ui/common/ports/preference/") &&
                 ref.returnType == "V" &&
                 ref.parameterTypes.size == 10 &&
                 ref.parameterTypes[0].toString() == "Ljava/lang/String;" &&
@@ -96,7 +95,7 @@ val drawerDimThemePatch = bytecodePatch(
                 ref.parameterTypes[7].toString() == "Landroidx/compose/runtime/Composer;"
 
         classDefForEach { cls ->
-            if (themeUiDef == null && cls.type.startsWith("Lcom/x/android/theme/impl/ui/")) {
+            if (themeUiDef == null) {
                 for (m in cls.methods) {
                     if (m.parameters.size == 5 &&
                         m.parameters[0].type == resolvedDarkModeEnum &&
@@ -153,7 +152,7 @@ val drawerDimThemePatch = bytecodePatch(
                 ) {
                     clickLambdaClass = ref.definingClass
                     val byteReg = (insn as FiveRegisterInstruction).registerE
-                    for (j in i - 1 downTo maxOf(0, i - 8)) {
+                    for (j in i - 1 downTo 0) {
                         val prev = insns[j]
                         if (prev is OneRegisterInstruction && prev.registerA == byteReg && prev is NarrowLiteralInstruction) {
                             onCaseBytes.add(prev.narrowLiteral)
@@ -181,7 +180,7 @@ val drawerDimThemePatch = bytecodePatch(
                         val ref = (insn as ReferenceInstruction).reference as? MethodReference ?: continue
                         if (ref.definingClass == resolvedClickLambdaClass && ref.name == "<init>" && ref.parameterTypes.size == 2) {
                             val byteReg = (insn as FiveRegisterInstruction).registerE
-                            for (j in i - 1 downTo maxOf(0, i - 8)) {
+                            for (j in i - 1 downTo 0) {
                                 val prev = mInsns[j]
                                 if (prev is OneRegisterInstruction && prev.registerA == byteReg && prev is NarrowLiteralInstruction) {
                                     onCaseBytes.add(prev.narrowLiteral)
