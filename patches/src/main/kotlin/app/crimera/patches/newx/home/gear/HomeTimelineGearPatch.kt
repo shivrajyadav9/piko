@@ -219,7 +219,7 @@ val homeTimelineGearPatch = bytecodePatch(
         var iconClassDef: ClassDef? = null
         var iconCaseByte: Int? = null
         classDefForEach { cls ->
-            if (iconClassDef == null && cls.type.startsWith("Lcom/x/home/")) {
+            if (iconClassDef == null) {
                 for (m in cls.methods) {
                     if (m.returnType == "V" &&
                         m.parameters.map { it.type } == listOf(
@@ -238,10 +238,36 @@ val homeTimelineGearPatch = bytecodePatch(
                                 } == true
                         }
                         if (followIdx == -1) continue
-                        val lambdaFieldRef = mInsns.drop(followIdx + 1).take(35).firstOrNull { insn ->
+                        val sgetRel = mInsns.drop(followIdx + 1).take(35).indexOfFirst { insn ->
                             insn.opcode == Opcode.SGET_OBJECT &&
                                 ((insn as ReferenceInstruction).reference as? FieldReference)?.type?.startsWith("Landroidx/compose/runtime/internal/") == true
-                        }?.let { (it as ReferenceInstruction).reference as FieldReference } ?: continue
+                        }
+                        if (sgetRel == -1) continue
+                        val sgetIdx = followIdx + 1 + sgetRel
+                        val lambdaFieldRef = (mInsns[sgetIdx] as ReferenceInstruction).reference as FieldReference
+
+                        for (k in (sgetIdx + 1)..minOf(mInsns.size - 1, sgetIdx + 20)) {
+                            val mi = mInsns[k]
+                            if (mi.opcode == Opcode.INVOKE_DIRECT) {
+                                val ref = (mi as ReferenceInstruction).reference as? MethodReference ?: continue
+                                if (ref.name == "<init>" && !ref.definingClass.startsWith("Landroidx/compose/runtime/internal/")) {
+                                    iconClassDef = classDefByOrNull(ref.definingClass)
+                                    if (ref.parameterTypes.size == 1 && ref.parameterTypes[0].toString() == "B") {
+                                        val byteReg = (mi as FiveRegisterInstruction).registerD
+                                        for (j in k - 1 downTo maxOf(0, k - 8)) {
+                                            val prev = mInsns[j]
+                                            if (prev is OneRegisterInstruction && prev.registerA == byteReg && prev is NarrowLiteralInstruction) {
+                                                iconCaseByte = prev.narrowLiteral
+                                                break
+                                            }
+                                        }
+                                    }
+                                    break
+                                }
+                            }
+                        }
+
+                        if (iconClassDef == null) {
 
                         val holderDef = classDefByOrNull(lambdaFieldRef.definingClass) ?: continue
                         val clinit = holderDef.methods.firstOrNull { it.name == "<clinit>" } ?: continue
@@ -273,6 +299,7 @@ val homeTimelineGearPatch = bytecodePatch(
                                 }
                             }
                         }
+                        }
                         if (iconClassDef != null) break
                     }
                 }
@@ -284,7 +311,7 @@ val homeTimelineGearPatch = bytecodePatch(
         // 7. Dynamically locate the click lambda (in com/x/home/, invoke() referencing OnHomeNavButtonClicked)
         var clickClassDef: ClassDef? = null
         classDefForEach { cls ->
-            if (clickClassDef == null && cls.type.startsWith("Lcom/x/home/")) {
+            if (clickClassDef == null) {
                 val inv = cls.methods.firstOrNull {
                     it.name == "invoke" && it.returnType == "Ljava/lang/Object;" && it.parameters.isEmpty()
                 } ?: return@classDefForEach
@@ -503,7 +530,7 @@ val homeTimelineGearPatch = bytecodePatch(
         val jCallIndex = insns.indexOfFirstIndexed(firstIconSgetIndex) { insn ->
             insn.opcode == Opcode.INVOKE_STATIC_RANGE &&
                 ((insn as ReferenceInstruction).reference as? MethodReference)?.let {
-                    it.definingClass.startsWith("Lcom/x/compose/core/") &&
+                    
                         it.parameterTypes.firstOrNull()?.toString() == "Lcom/x/icons/b;"
                 } == true
         }
