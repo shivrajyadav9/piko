@@ -60,7 +60,7 @@ val disableQuoteVideoAspectFitPatch =
             var targetMethodName: String? = null
             var targetReturnType: String? = null
             classDefForEach { cls ->
-                if (targetClassDef == null && cls.type.startsWith("Lcom/x/urt/")) {
+                if (targetClassDef == null) {
                     cls.methods.forEach { m ->
                         if (targetClassDef == null &&
                             (m.accessFlags and AccessFlags.STATIC.value) != 0 &&
