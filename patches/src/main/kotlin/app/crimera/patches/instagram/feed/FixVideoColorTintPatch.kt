@@ -28,6 +28,10 @@ private const val LAYOUT_PARAMS_CLASS = "Landroid/view/WindowManager\$LayoutPara
 private const val DISPLAY_CLASS = "Landroid/view/Display;"
 private const val HDR_CAPS_CLASS = "Landroid/view/Display\$HdrCapabilities;"
 private const val CONFIG_CLASS = "Landroid/content/res/Configuration;"
+private const val MEDIA_CODEC_CLASS = "Landroid/media/MediaCodec;"
+private const val MEDIA_FORMAT_CLASS = "Landroid/media/MediaFormat;"
+private const val SURFACE_CLASS = "Landroid/view/Surface;"
+private const val MEDIA_CRYPTO_CLASS = "Landroid/media/MediaCrypto;"
 
 @Suppress("unused")
 val fixVideoColorTintPatch =
@@ -204,6 +208,47 @@ val fixVideoColorTintPatch =
                 """.trimIndent(),
             )
 
+            addWrapper(
+                name = "pikoConfigureMediaCodec",
+                params = listOf(MEDIA_CODEC_CLASS, MEDIA_FORMAT_CLASS, SURFACE_CLASS, MEDIA_CRYPTO_CLASS, "I"),
+                returnType = "V",
+                registerCount = 8,
+                smali = """
+                    invoke-static {}, $SCREEN_BUILDER_CLASS->pikoIsFixVideoColorTintEnabled()Z
+                    move-result v0
+                    if-eqz v0, :call
+                    if-eqz p1, :call
+                    if-eqz p2, :call
+                    const-string v0, "color-transfer-request"
+                    const/4 v1, 0x3
+                    invoke-virtual {p1, v0, v1}, $MEDIA_FORMAT_CLASS->setInteger(Ljava/lang/String;I)V
+                    const-string v0, "color-transfer"
+                    invoke-virtual {p1, v0}, $MEDIA_FORMAT_CLASS->containsKey(Ljava/lang/String;)Z
+                    move-result v2
+                    if-eqz v2, :check_std
+                    invoke-virtual {p1, v0}, $MEDIA_FORMAT_CLASS->getInteger(Ljava/lang/String;)I
+                    move-result v2
+                    const/4 v1, 0x6
+                    if-lt v2, v1, :check_std
+                    const/4 v1, 0x3
+                    invoke-virtual {p1, v0, v1}, $MEDIA_FORMAT_CLASS->setInteger(Ljava/lang/String;I)V
+                    :check_std
+                    const-string v0, "color-standard"
+                    invoke-virtual {p1, v0}, $MEDIA_FORMAT_CLASS->containsKey(Ljava/lang/String;)Z
+                    move-result v2
+                    if-eqz v2, :call
+                    invoke-virtual {p1, v0}, $MEDIA_FORMAT_CLASS->getInteger(Ljava/lang/String;)I
+                    move-result v2
+                    const/4 v1, 0x6
+                    if-ne v2, v1, :call
+                    const/4 v1, 0x1
+                    invoke-virtual {p1, v0, v1}, $MEDIA_FORMAT_CLASS->setInteger(Ljava/lang/String;I)V
+                    :call
+                    invoke-virtual/range {p0 .. p4}, $MEDIA_CODEC_CLASS->configure($MEDIA_FORMAT_CLASS$SURFACE_CLASS$MEDIA_CRYPTO_CLASS${"I"})V
+                    return-void
+                """.trimIndent(),
+            )
+
             var hookedCount = 0
             classDefForEach { cls ->
                 if (cls.type.startsWith("Lapp/morphe/extension/")) return@classDefForEach
@@ -251,6 +296,16 @@ val fixVideoColorTintPatch =
                                         replacements.add(idx to singleArgCall("pikoConfigIsScreenWideColorGamut", CONFIG_CLASS, "Z"))
                                     ref.definingClass == HDR_CAPS_CLASS && ref.name == "getSupportedHdrTypes" && ref.parameterTypes.isEmpty() ->
                                         replacements.add(idx to singleArgCall("pikoGetSupportedHdrTypes", HDR_CAPS_CLASS, "[I"))
+                                    ref.definingClass == MEDIA_CODEC_CLASS && ref.name == "configure" && ref.parameterTypes.map { it.toString() } == listOf(MEDIA_FORMAT_CLASS, SURFACE_CLASS, MEDIA_CRYPTO_CLASS, "I") ->
+                                        replacements.add(
+                                            idx to if (isRange) {
+                                                val s = (insn as RegisterRangeInstruction).startRegister
+                                                "invoke-static/range {v$s .. v${s + 4}}, $SCREEN_BUILDER_CLASS->pikoConfigureMediaCodec($MEDIA_CODEC_CLASS$MEDIA_FORMAT_CLASS$SURFACE_CLASS$MEDIA_CRYPTO_CLASS${"I"})V"
+                                            } else {
+                                                val fi = insn as FiveRegisterInstruction
+                                                "invoke-static {v${fi.registerC}, v${fi.registerD}, v${fi.registerE}, v${fi.registerF}, v${fi.registerG}}, $SCREEN_BUILDER_CLASS->pikoConfigureMediaCodec($MEDIA_CODEC_CLASS$MEDIA_FORMAT_CLASS$SURFACE_CLASS$MEDIA_CRYPTO_CLASS${"I"})V"
+                                            },
+                                        )
                                 }
                             }
                             Opcode.IPUT -> {
