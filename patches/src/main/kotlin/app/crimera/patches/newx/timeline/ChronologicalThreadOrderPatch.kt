@@ -109,9 +109,9 @@ val chronologicalThreadOrderPatch =
                     m.parameters.size == 1 &&
                     m.parameters[0].type == m.returnType &&
                     m.implementation?.instructions?.any { insn ->
-                        insn.opcode == Opcode.INVOKE_INTERFACE &&
+                        (insn.opcode == Opcode.INVOKE_INTERFACE || insn.opcode == Opcode.INVOKE_VIRTUAL) &&
                             ((insn as ReferenceInstruction).reference as? MethodReference)?.let { ref ->
-                                ref.definingClass == "Ljava/util/List;" && ref.name == "subList"
+                                ref.name == "subList" && ref.parameterTypes == listOf("I", "I")
                             } == true
                     } == true
             } ?: throw PatchException("ChronologicalThreadOrderPatch: could not find timeline state transform method")
@@ -127,9 +127,9 @@ val chronologicalThreadOrderPatch =
 
             val insns = transformMethod.implementation!!.instructions.toList()
             val subListIdx = insns.indexOfFirst { insn ->
-                insn.opcode == Opcode.INVOKE_INTERFACE &&
+                (insn.opcode == Opcode.INVOKE_INTERFACE || insn.opcode == Opcode.INVOKE_VIRTUAL) &&
                     ((insn as ReferenceInstruction).reference as? MethodReference)?.let { ref ->
-                        ref.definingClass == "Ljava/util/List;" && ref.name == "subList"
+                        ref.name == "subList" && ref.parameterTypes == listOf("I", "I")
                     } == true
             }
             if (subListIdx < 0) {
