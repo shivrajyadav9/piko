@@ -159,7 +159,7 @@ val chronologicalThreadOrderPatch =
                     (insn.opcode == Opcode.INVOKE_INTERFACE || insn.opcode == Opcode.INVOKE_VIRTUAL)
                 ) {
                     val ref = (insn as ReferenceInstruction).reference as? MethodReference
-                    if (ref?.definingClass == postFieldType && ref.parameterTypes.isEmpty() && ref.returnType == postIdType) {
+                    if (ref != null && ref.parameterTypes.isEmpty() && ref.returnType == postIdType) {
                         getIdMethodRef = ref
                         getIdOpcode = if (insn.opcode == Opcode.INVOKE_INTERFACE) "invoke-interface" else "invoke-virtual"
                     }
@@ -212,7 +212,7 @@ val chronologicalThreadOrderPatch =
                 ?: throw PatchException("ChronologicalThreadOrderPatch: could not find state copy method on $stateType")
 
             var copyMask = 0x1d
-            for (i in (copyStateIdx - 1) downTo subListIdx) {
+            for (i in (copyStateIdx - 1) downTo 0) {
                 val insn = insns[i]
                 if (insn is NarrowLiteralInstruction) {
                     val lit = insn.narrowLiteral
