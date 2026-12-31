@@ -142,11 +142,10 @@ internal fun BytecodePatchContext.registerMyPatchesToggle(
     if (screenBuilder.methods.none { it.name == "pikoBuildMyPatchesSection" }) {
         val helperField = screenBuilder.fields.firstOrNull { it.name == "helper" } ?: return
         val helperType = helperField.type
-        val addPrefMethod =
-            screenBuilder.methods.firstOrNull {
-                it.name == "addPreference" && it.parameters.size == 1
-            } ?: return
-        val prefType = addPrefMethod.parameterTypes[0].toString()
+        val catRetType =
+            classDefByOrNull(helperType)?.methods?.firstOrNull {
+                it.name == "categoryPreference" && it.parameters.size == 3
+            }?.returnType ?: "Landroid/preference/Preference;"
 
         val addCategoryMethod =
             ImmutableMethod(
@@ -172,9 +171,10 @@ internal fun BytecodePatchContext.registerMyPatchesToggle(
             const-string v1, "My Patches"
             const-string v2, ""
             const-string v3, "$PIKO_FRAGMENT_MY_PATCHES"
-            invoke-virtual {v0, v1, v2, v3}, $helperType->categoryPreference(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)$prefType
+            invoke-virtual {v0, v1, v2, v3}, $helperType->categoryPreference(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)$catRetType
             move-result-object v0
-            invoke-direct {p0, v0}, $SCREEN_BUILDER_CLASS->addPreference($prefType)V
+            iget-object v1, p0, $SCREEN_BUILDER_CLASS->screen:Landroid/preference/PreferenceScreen;
+            invoke-virtual {v1, v0}, Landroid/preference/PreferenceScreen;->addPreference(Landroid/preference/Preference;)Z
             return-void
             """.trimIndent(),
         )
@@ -200,7 +200,7 @@ internal fun BytecodePatchContext.registerMyPatchesToggle(
         screenBuilder.methods.add(sectionMethod)
 
         screenBuilder.methods.firstOrNull {
-            it.name == "buildSettingsPage" && it.parameters.isEmpty()
+            (it.name == "buildHomeScreen" || it.name == "buildSettingsPage") && it.parameters.isEmpty()
         }?.addInstructions(
             0,
             """
@@ -222,23 +222,28 @@ nop
             """.trimIndent(),
         )
 
-            classDefByOrNull("Lapp/morphe/extension/instagram/settings/preference/widgets/ButtonPref;")?.let { buttonPrefDef ->
-                mutableClassDefBy(buttonPrefDef).methods.firstOrNull {
-                    it.name == "iconResourceNameForKey" &&
-                        it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;") &&
-                        it.returnType == "Ljava/lang/String;"
-                }?.addInstructions(
-                    0,
-                    """
-                    const-string v0, "$PIKO_FRAGMENT_MY_PATCHES"
-                    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                    move-result v0
-                    if-eqz v0, :piko_keep_icon
-                    const-string p0, "piko_frag_dev_options"
-                    :piko_keep_icon
+            listOf(
+                "Lapp/morphe/extension/instagram/settings/preference/widgets/ButtonPref;",
+                "Lapp/morphe/extension/instagram/settings/preference/SettingsCategory;",
+            ).forEach { iconClass ->
+                classDefByOrNull(iconClass)?.let { iconClassDef ->
+                    mutableClassDefBy(iconClassDef).methods.firstOrNull {
+                        it.name == "iconResourceNameForKey" &&
+                            it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;") &&
+                            it.returnType == "Ljava/lang/String;"
+                    }?.addInstructions(
+                        0,
+                        """
+                        const-string v0, "$PIKO_FRAGMENT_MY_PATCHES"
+                        invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                        move-result v0
+                        if-eqz v0, :piko_keep_icon
+                        const-string p0, "piko_frag_dev_options"
+                        :piko_keep_icon
 nop
-                    """.trimIndent(),
-                )
+                        """.trimIndent(),
+                    )
+                }
             }
 
             classDefByOrNull("Lapp/morphe/extension/instagram/settings/preference/fragments/FragmentHook;")?.let { fragmentHookDef ->
@@ -308,7 +313,8 @@ nop
                 move-result-object v3
                 invoke-virtual {v0, v1, v2, v3}, $helperType->switchPreference(Ljava/lang/String;Ljava/lang/String;$switchSettingParam)$switchRetType
                 move-result-object v0
-                invoke-direct {p0, v0}, $SCREEN_BUILDER_CLASS->addPreference($switchRetType)V
+                iget-object v1, p0, $SCREEN_BUILDER_CLASS->screen:Landroid/preference/PreferenceScreen;
+                invoke-virtual {v1, v0}, Landroid/preference/PreferenceScreen;->addPreference(Landroid/preference/Preference;)Z
                 return-void
                 """.trimIndent(),
             )
