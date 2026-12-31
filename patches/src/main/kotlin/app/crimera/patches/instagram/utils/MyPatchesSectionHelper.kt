@@ -14,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 
 internal const val SCREEN_BUILDER_CLASS = "Lapp/morphe/extension/instagram/settings/preference/ScreenBuilder;"
@@ -199,6 +200,37 @@ internal fun BytecodePatchContext.registerMyPatchesToggle(
             ).toMutable()
         screenBuilder.methods.add(sectionMethod)
 
+        val normalizeIconKeyMethod =
+            ImmutableMethod(
+                SCREEN_BUILDER_CLASS,
+                "pikoNormalizeIconKey",
+                listOf(ImmutableMethodParameter("Ljava/lang/String;", null, null)),
+                "Ljava/lang/String;",
+                AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+                null,
+                null,
+                ImmutableMethodImplementation(
+                    2,
+                    listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
+                    null,
+                    null,
+                ),
+            ).toMutable()
+        normalizeIconKeyMethod.addInstructions(
+            0,
+            """
+            const-string v0, "$PIKO_FRAGMENT_MY_PATCHES"
+            invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :piko_keep_key
+            const-string p0, "piko_frag_dev_options"
+            :piko_keep_key
+            return-object p0
+            """.trimIndent(),
+        )
+        normalizeIconKeyMethod.removeInstruction(normalizeIconKeyMethod.implementation!!.instructions.size - 1)
+        screenBuilder.methods.add(normalizeIconKeyMethod)
+
         screenBuilder.methods.firstOrNull {
             (it.name == "buildHomeScreen" || it.name == "buildSettingsPage") && it.parameters.isEmpty()
         }?.addInstructions(
@@ -234,13 +266,8 @@ nop
                     }?.addInstructions(
                         0,
                         """
-                        const-string v0, "$PIKO_FRAGMENT_MY_PATCHES"
-                        invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                        move-result v0
-                        if-eqz v0, :piko_keep_icon
-                        const-string p0, "piko_frag_dev_options"
-                        :piko_keep_icon
-nop
+                       invoke-static {p0}, $SCREEN_BUILDER_CLASS->pikoNormalizeIconKey(Ljava/lang/String;)Ljava/lang/String;
+move-result-object p0
                         """.trimIndent(),
                     )
                 }
