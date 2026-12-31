@@ -28,6 +28,7 @@ object Constants {
                             ),
                     ),
                     AppTarget(version = "456.0.0.53.78"),
+AppTarget(version = "458.0.0.58.163"),
                 ),
         )
 
