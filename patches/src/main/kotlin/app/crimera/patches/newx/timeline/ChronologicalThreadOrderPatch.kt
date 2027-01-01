@@ -211,18 +211,7 @@ val chronologicalThreadOrderPatch =
             val resolvedCopyState = copyStateRef
                 ?: throw PatchException("ChronologicalThreadOrderPatch: could not find state copy method on $stateType")
 
-            var copyMask = 0x1d
-            for (i in (copyStateIdx - 1) downTo 0) {
-                val insn = insns[i]
-                if (insn is NarrowLiteralInstruction) {
-                    val lit = insn.narrowLiteral
-                    if (lit in 1..63 && (lit and 2) == 0) {
-                        copyMask = lit
-                        break
-                    }
-                }
-            }
-            val copyMaskHex = "0x${copyMask.toString(16)}"
+            val copyMaskHex = "0x1d"
             val copyParams = resolvedCopyState.parameterTypes.joinToString("")
 
             val getPostIdHelper = ImmutableMethod(
